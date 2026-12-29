@@ -8,6 +8,7 @@ import {
   LayoutGrid,
   Menu as MenuIcon,
   Moon,
+  Palette,
   Search,
   Sun,
   X,
@@ -18,9 +19,15 @@ import {
   type ProjectCategory,
   type ProjectId,
 } from './data/projects';
+import {
+  CommandPalette,
+  type CurrencyCode,
+  type SiteSectionTab,
+} from './components/CommandPalette';
 import { MixedWebsite } from './components/MixedWebsite';
 import { OverviewGrid } from './components/OverviewGrid';
 import { ProjectOverview } from './components/ProjectOverview';
+import { ThemeCustomizer, type RadiusScale } from './components/ThemeCustomizer';
 import { ColorFlipper } from './projects/ColorFlipper';
 import { Counter } from './projects/Counter';
 import { Reviews } from './projects/Reviews';
@@ -37,18 +44,63 @@ import { LoremIpsum } from './projects/LoremIpsum';
 import { GroceryBud } from './projects/GroceryBud';
 import { Slider } from './projects/Slider';
 
-type RouteState = 'site' | 'overview' | ProjectId;
+type RouteState =
+  | { kind: 'site'; tab: SiteSectionTab }
+  | { kind: 'overview' }
+  | { kind: 'project'; id: ProjectId };
 
 const COMPLETED_KEY = 'js-basic-projects-completed-v1';
 const BOOKMARKED_KEY = 'js-basic-projects-bookmarked-v1';
 const THEME_KEY = 'js-projects-theme';
+const ACCENT_STORAGE_KEY = 'harbor-studio-accent-v1';
+const RADIUS_STORAGE_KEY = 'harbor-studio-radius-v1';
+const CURRENCY_STORAGE_KEY = 'harbor-studio-currency-v1';
+
+const SITE_TAB_TO_HASH: Record<SiteSectionTab, string> = {
+  home: '#site',
+  demos: '#site-demos',
+  launch: '#site-launch',
+  pricing: '#site-pricing',
+};
 
 function parseRouteFromHash(): RouteState {
   const hash = window.location.hash.replace(/^#\/?/, '').trim();
-  if (!hash || hash === 'site') return 'site';
-  if (hash === 'overview') return 'overview';
+  if (!hash || hash === 'site') return { kind: 'site', tab: 'home' };
+  if (hash === 'site-demos') return { kind: 'site', tab: 'demos' };
+  if (hash === 'site-launch') return { kind: 'site', tab: 'launch' };
+  if (hash === 'site-pricing') return { kind: 'site', tab: 'pricing' };
+  if (hash === 'overview') return { kind: 'overview' };
   const match = PROJECTS.find((p) => p.folder === hash || p.id === hash);
-  return match ? match.id : 'site';
+  return match ? { kind: 'project', id: match.id } : { kind: 'site', tab: 'home' };
+}
+
+function loadAccentColor(): string {
+  try {
+    const raw = window.localStorage.getItem(ACCENT_STORAGE_KEY);
+    return raw && /^#[0-9A-Fa-f]{6}$/.test(raw) ? raw.toUpperCase() : '#2563EB';
+  } catch {
+    return '#2563EB';
+  }
+}
+
+function loadRadiusScale(): RadiusScale {
+  try {
+    const raw = window.localStorage.getItem(RADIUS_STORAGE_KEY);
+    if (raw === 'sharp' || raw === 'balanced' || raw === 'soft') return raw;
+    return 'balanced';
+  } catch {
+    return 'balanced';
+  }
+}
+
+function loadCurrency(): CurrencyCode {
+  try {
+    const raw = window.localStorage.getItem(CURRENCY_STORAGE_KEY);
+    if (raw === 'USD' || raw === 'EUR' || raw === 'GBP' || raw === 'AZN') return raw;
+    return 'USD';
+  } catch {
+    return 'USD';
+  }
 }
 
 function loadIdSet(storageKey: string): Set<ProjectId> {
@@ -106,6 +158,13 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
 
+  // Global overlays & persisted theme / currency tokens
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const [accentColor, setAccentColor] = useState<string>(loadAccentColor);
+  const [radiusScale, setRadiusScale] = useState<RadiusScale>(loadRadiusScale);
+  const [currency, setCurrency] = useState<CurrencyCode>(loadCurrency);
+
   const [completedIds, setCompletedIds] = useState<Set<ProjectId>>(() => loadIdSet(COMPLETED_KEY));
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<ProjectId>>(() => loadIdSet(BOOKMARKED_KEY));
 
@@ -126,6 +185,21 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandOpen((prev) => !prev);
+      } else if (event.key === 'Escape') {
+        setCommandOpen(false);
+        setThemeOpen(false);
+        setDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
     try {
       window.localStorage.setItem(THEME_KEY, darkMode ? 'dark' : 'light');
@@ -133,6 +207,30 @@ export default function App() {
       // Ignore storage restrictions.
     }
   }, [darkMode]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(ACCENT_STORAGE_KEY, accentColor.toUpperCase());
+    } catch {
+      // Ignore storage restrictions.
+    }
+  }, [accentColor]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(RADIUS_STORAGE_KEY, radiusScale);
+    } catch {
+      // Ignore storage restrictions.
+    }
+  }, [radiusScale]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CURRENCY_STORAGE_KEY, currency);
+    } catch {
+      // Ignore storage restrictions.
+    }
+  }, [currency]);
 
   useEffect(() => {
     try {
@@ -155,15 +253,23 @@ export default function App() {
     setViewMode('preview');
     setDrawerOpen(false);
     const hashValue =
-      nextRoute === 'site'
-        ? '#site'
-        : nextRoute === 'overview'
+      nextRoute.kind === 'site'
+        ? SITE_TAB_TO_HASH[nextRoute.tab]
+        : nextRoute.kind === 'overview'
         ? '#overview'
-        : `#${PROJECTS.find((p) => p.id === nextRoute)?.folder ?? nextRoute}`;
+        : `#${PROJECTS.find((p) => p.id === nextRoute.id)?.folder ?? nextRoute.id}`;
     if (window.location.hash !== hashValue) {
       window.history.pushState(null, '', hashValue);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const navigateToSiteTab = (tab: SiteSectionTab) => {
+    navigateTo({ kind: 'site', tab });
+  };
+
+  const navigateToProject = (id: ProjectId) => {
+    navigateTo({ kind: 'project', id });
   };
 
   const toggleComplete = (id: ProjectId) => {
@@ -203,23 +309,23 @@ export default function App() {
   }, [categoryFilter, searchQuery]);
 
   const activeIndex =
-    route === 'overview' || route === 'site' ? -1 : PROJECTS.findIndex((p) => p.id === route);
+    route.kind === 'project' ? PROJECTS.findIndex((p) => p.id === route.id) : -1;
   const activeProject = activeIndex >= 0 ? PROJECTS[activeIndex] : null;
   const progressPercent = Math.round((completedIds.size / PROJECTS.length) * 100);
 
   const handlePrevProject = () => {
     if (activeIndex < 0) return;
     const prevIdx = (activeIndex - 1 + PROJECTS.length) % PROJECTS.length;
-    navigateTo(PROJECTS[prevIdx].id);
+    navigateToProject(PROJECTS[prevIdx].id);
   };
 
   const handleNextProject = () => {
     if (activeIndex < 0) {
-      navigateTo(PROJECTS[0].id);
+      navigateToProject(PROJECTS[0].id);
       return;
     }
     const nextIdx = (activeIndex + 1) % PROJECTS.length;
-    navigateTo(PROJECTS[nextIdx].id);
+    navigateToProject(PROJECTS[nextIdx].id);
   };
 
   const sidebarContent = (
@@ -227,7 +333,7 @@ export default function App() {
       <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
         <button
           type="button"
-          onClick={() => navigateTo('overview')}
+          onClick={() => navigateTo({ kind: 'overview' })}
           className="font-display text-base font-bold tracking-tight text-slate-900 whitespace-nowrap hover:text-blue-600 dark:text-slate-100 dark:hover:text-blue-400"
         >
           JS Basic Projects
@@ -246,8 +352,9 @@ export default function App() {
       <div className="space-y-2 border-b border-slate-200 p-4 dark:border-slate-800">
         <button
           type="button"
-          onClick={() => navigateTo('site')}
-          className="flex w-full items-center justify-between rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+          onClick={() => navigateToSiteTab('home')}
+          className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-95"
+          style={{ backgroundColor: accentColor }}
         >
           <span className="flex items-center gap-2.5">
             <Globe className="h-4 w-4" aria-hidden="true" />
@@ -257,9 +364,9 @@ export default function App() {
 
         <button
           type="button"
-          onClick={() => navigateTo('overview')}
+          onClick={() => navigateTo({ kind: 'overview' })}
           className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-            route === 'overview'
+            route.kind === 'overview'
               ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
               : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
           }`}
@@ -341,7 +448,7 @@ export default function App() {
         ) : (
           <ul className="space-y-0.5">
             {filteredProjects.map((project) => {
-              const isSelected = route === project.id;
+              const isSelected = route.kind === 'project' && route.id === project.id;
               const isDone = completedIds.has(project.id);
               const isSaved = bookmarkedIds.has(project.id);
 
@@ -349,7 +456,7 @@ export default function App() {
                 <li key={project.id}>
                   <button
                     type="button"
-                    onClick={() => navigateTo(project.id)}
+                    onClick={() => navigateToProject(project.id)}
                     aria-current={isSelected ? 'page' : undefined}
                     className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left transition-colors ${
                       isSelected
@@ -398,14 +505,51 @@ export default function App() {
     </div>
   );
 
-  if (route === 'site') {
-    return (
-      <MixedWebsite
+  const globalOverlays = (
+    <>
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
         darkMode={darkMode}
         onToggleDarkMode={() => setDarkMode((prev) => !prev)}
-        onOpenHub={() => navigateTo('overview')}
-        onOpenProject={(id) => navigateTo(id)}
+        onOpenThemeCustomizer={() => setThemeOpen(true)}
+        onSelectSiteTab={navigateToSiteTab}
+        onOpenHub={() => navigateTo({ kind: 'overview' })}
+        onOpenProject={navigateToProject}
+        onSelectCurrency={setCurrency}
       />
+      <ThemeCustomizer
+        open={themeOpen}
+        onClose={() => setThemeOpen(false)}
+        accentColor={accentColor}
+        onChangeAccent={setAccentColor}
+        radiusScale={radiusScale}
+        onChangeRadius={setRadiusScale}
+        darkMode={darkMode}
+        onToggleDarkMode={() => setDarkMode((prev) => !prev)}
+      />
+    </>
+  );
+
+  if (route.kind === 'site') {
+    return (
+      <>
+        <MixedWebsite
+          activeTab={route.tab}
+          onSelectTab={navigateToSiteTab}
+          accentColor={accentColor}
+          radiusScale={radiusScale}
+          currency={currency}
+          onChangeCurrency={setCurrency}
+          darkMode={darkMode}
+          onToggleDarkMode={() => setDarkMode((prev) => !prev)}
+          onOpenCommand={() => setCommandOpen(true)}
+          onOpenTheme={() => setThemeOpen(true)}
+          onOpenHub={() => navigateTo({ kind: 'overview' })}
+          onOpenProject={navigateToProject}
+        />
+        {globalOverlays}
+      </>
     );
   }
 
@@ -451,7 +595,7 @@ export default function App() {
             <div className="flex min-w-0 items-center gap-2 text-sm">
               <button
                 type="button"
-                onClick={() => navigateTo('overview')}
+                onClick={() => navigateTo({ kind: 'overview' })}
                 className={`whitespace-nowrap transition-colors ${
                   activeProject
                     ? 'hidden text-slate-500 hover:text-slate-900 sm:inline dark:text-slate-400 dark:hover:text-slate-100'
@@ -535,6 +679,30 @@ export default function App() {
 
             <button
               type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Open command palette (Cmd or Ctrl K)"
+              className="hidden h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 sm:inline-flex dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="font-mono text-[11px] opacity-80">⌘K</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setThemeOpen(true)}
+              aria-label="Customize theme tokens"
+              className="hidden h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 sm:inline-flex dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <span
+                className="h-3 w-3 rounded-sm border border-black/15"
+                style={{ backgroundColor: accentColor }}
+                aria-hidden="true"
+              />
+              <Palette className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
               onClick={() => setDarkMode((prev) => !prev)}
               aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
               className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
@@ -608,7 +776,7 @@ export default function App() {
             <OverviewGrid
               completedIds={completedIds}
               bookmarkedIds={bookmarkedIds}
-              onOpenProject={(id) => navigateTo(id)}
+              onOpenProject={navigateToProject}
               onToggleComplete={toggleComplete}
               onToggleBookmark={toggleBookmark}
               onResetProgress={resetProgress}
@@ -616,6 +784,7 @@ export default function App() {
           )}
         </main>
       </div>
+      {globalOverlays}
     </div>
   );
 }

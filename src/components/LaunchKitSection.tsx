@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { GENERATED_ASSETS, type ProjectId } from '../data/projects';
+import { SELLER_DOCS, type SellerDoc } from '../data/sellerDocs';
 
 interface LaunchKitSectionProps {
   accentColor: string;
@@ -153,27 +154,6 @@ const ROLE_TABS: Array<{ id: RoleId; label: string; icon: typeof Code2 }> = [
   { id: 'executive', label: 'Head of Company', icon: Users },
 ];
 
-const README_PREVIEW = `# Harbor Studio — 15 React & TypeScript Basic Projects
-
-Created by Ismayil Tahmazov (https://github.com/IsmayilOfficial)
-
-## Highlights
-- 15 classic JavaScript basic projects rebuilt with React 19, TypeScript & Tailwind CSS v4
-- Combined flagship website (#site) + Learning Hub (#overview) + Side-by-side Vanilla JS vs React diffs
-- Zero broken external image dependencies — all assets bundled locally
-- Real WCAG 2.1 contrast math, localStorage persistence, and full Light / Dark mode
-
-## Pricing & Licenses
-- Starter Kit: $0 (Personal study)
-- Pro License: $49 one-time (Unlimited client sites, lifetime updates)
-- Agency License: $149 one-time (Up to 10 seats, SaaS redistribution)
-- Promo code: HARBOR20 (20% off paid licenses)
-
-## Quick Start
-npm install
-npm run dev
-npm run lint && npm run build`;
-
 export function LaunchKitSection({
   accentColor,
   onOpenHub,
@@ -197,8 +177,11 @@ export function LaunchKitSection({
   const [proShare, setProShare] = useState(75);
   const [platformFeePct, setPlatformFeePct] = useState(5);
 
-  // README Copy state
-  const [readmeCopied, setReadmeCopied] = useState(false);
+  // Seller Docs state
+  const [activeDocId, setActiveDocId] = useState<SellerDoc['id']>('readme');
+  const [docCopied, setDocCopied] = useState(false);
+
+  const activeDoc = SELLER_DOCS.find((d) => d.id === activeDocId) ?? SELLER_DOCS[0];
 
   const activeChapter = TOUR_CHAPTERS[chapterIndex];
 
@@ -248,24 +231,31 @@ export function LaunchKitSection({
     return { monthlyOrders, proOrders, agencyOrders, grossMonthly, feesMonthly, netMonthly, netAnnual, arpu };
   }, [conversionRate, monthlyVisitors, platformFeePct, proShare]);
 
-  const copyReadme = async () => {
+  const copyActiveDoc = async () => {
     try {
-      await navigator.clipboard.writeText(README_PREVIEW);
-      setReadmeCopied(true);
-      window.setTimeout(() => setReadmeCopied(false), 1800);
+      await navigator.clipboard.writeText(activeDoc.content);
+      setDocCopied(true);
+      window.setTimeout(() => setDocCopied(false), 1800);
     } catch {
-      setReadmeCopied(false);
+      setDocCopied(false);
     }
   };
 
-  const downloadReadme = () => {
-    const blob = new Blob([README_PREVIEW], { type: 'text/markdown' });
+  const downloadFile = (filename: string, content: string) => {
+    const blob = new Blob([content], { type: 'text/markdown' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'README.md';
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const downloadBundle = () => {
+    const combined = SELLER_DOCS.map(
+      (doc) => `<!-- ===== ${doc.filename} ===== -->\n\n${doc.content}`
+    ).join('\n\n---\n\n');
+    downloadFile('harbor-studio-seller-kit.md', combined);
   };
 
   return (
@@ -784,40 +774,65 @@ export function LaunchKitSection({
           </div>
         </div>
 
-        {/* 4. Repository README Preview & Download */}
+        {/* 4. Downloadable Seller Kit Docs (Synced README, LICENSE, CHANGELOG, Launch Copy) */}
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-              <FileText className="h-4 w-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-              <span>README.md</span>
-              <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
-                Ready for GitHub
-              </span>
+          <div className="flex flex-col justify-between gap-4 border-b border-slate-200 px-6 py-4 lg:flex-row lg:items-center dark:border-slate-800">
+            <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-950">
+              {SELLER_DOCS.map((doc) => (
+                <button
+                  key={doc.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveDocId(doc.id);
+                    setDocCopied(false);
+                  }}
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                    activeDocId === doc.id
+                      ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                  }`}
+                >
+                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{doc.label}</span>
+                </button>
+              ))}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={copyReadme}
+                onClick={copyActiveDoc}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
-                {readmeCopied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{readmeCopied ? 'Copied' : 'Copy README'}</span>
+                {docCopied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{docCopied ? 'Copied' : `Copy ${activeDoc.filename}`}</span>
               </button>
               <button
                 type="button"
-                onClick={downloadReadme}
+                onClick={() => downloadFile(activeDoc.filename, activeDoc.content)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Download file</span>
+              </button>
+              <button
+                type="button"
+                onClick={downloadBundle}
                 className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white"
                 style={{ backgroundColor: accentColor }}
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>Download .md</span>
+                <span>Download all docs</span>
               </button>
             </div>
           </div>
 
-          <pre className="overflow-x-auto bg-slate-950 p-6 font-mono text-xs leading-relaxed text-slate-200">
-            <code>{README_PREVIEW}</code>
+          <div className="border-b border-slate-800 bg-slate-900 px-6 py-2 text-xs text-slate-400">
+            {activeDoc.description}
+          </div>
+
+          <pre className="max-h-[420px] overflow-auto bg-slate-950 p-6 font-mono text-xs leading-relaxed text-slate-200">
+            <code>{activeDoc.content}</code>
           </pre>
         </div>
       </div>
