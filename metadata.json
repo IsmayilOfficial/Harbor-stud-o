@@ -1,0 +1,6 @@
+{
+  "name": "JavaScript Basic Projects in React",
+  "description": "All 15 classic JavaScript basic projects rebuilt as interactive React functional components with TypeScript and Tailwind CSS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
