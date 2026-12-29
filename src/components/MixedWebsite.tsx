@@ -32,6 +32,7 @@ import { LoremIpsum } from '../projects/LoremIpsum';
 import { Questions } from '../projects/Questions';
 import { MediaFrame } from './MediaFrame';
 import { PricingSection } from './PricingSection';
+import { LaunchKitSection } from './LaunchKitSection';
 
 interface MixedWebsiteProps {
   darkMode: boolean;
@@ -44,7 +45,7 @@ const SECTION_LINKS = [
   { id: 'site-hero', label: 'Home' },
   { id: 'site-menu', label: 'Demos' },
   { id: 'site-story', label: 'Story' },
-  { id: 'site-reviews', label: 'Reviews' },
+  { id: 'site-launch', label: 'Launch Kit' },
   { id: 'site-pricing', label: 'Pricing' },
   { id: 'site-faq', label: 'FAQ' },
 ] as const;
@@ -636,7 +637,7 @@ export function MixedWebsite({
 
         <div className="relative z-10 mx-auto max-w-4xl text-center">
           <p className="text-xs font-medium tracking-wide text-slate-300 sm:text-sm">
-            Harbor Studio UI Kit <span aria-hidden="true">·</span> React, TypeScript & Tailwind CSS
+            Harbor Studio UI Kit <span aria-hidden="true">·</span> By Ismayil Tahmazov
           </p>
           <h1 className="mt-4 font-display text-4xl font-bold tracking-tight text-balance sm:text-6xl">
             Ship 15 production-ready React patterns in one afternoon
@@ -1107,6 +1108,13 @@ export function MixedWebsite({
         </div>
       </section>
 
+      {/* LAUNCH KIT: Walkthrough Tour, Screenshots, 5-Role Brief & README */}
+      <LaunchKitSection
+        accentColor={accentColor}
+        onOpenHub={onOpenHub}
+        onOpenProject={onOpenProject}
+      />
+
       {/* PRICING & LICENSES */}
       <PricingSection accentColor={accentColor} onSelectFree={onOpenHub} />
 
@@ -1158,8 +1166,16 @@ export function MixedWebsite({
       <footer className="border-t border-slate-200 bg-slate-900 px-5 py-10 text-slate-300 sm:px-8 dark:border-slate-800 dark:bg-slate-950">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 text-sm sm:flex-row">
           <span className="font-display font-semibold text-white">Harbor Studio</span>
-          <p className="text-xs text-slate-400">
-            Copyright {currentYear} Harbor Studio · All 15 JavaScript basic projects combined in React, TypeScript & Tailwind CSS.
+          <p className="text-center text-xs text-slate-400">
+            Copyright {currentYear} Ismayil Tahmazov ·{' '}
+            <a
+              href="https://github.com/IsmayilOfficial"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-slate-200 underline decoration-slate-500 underline-offset-4 hover:text-white"
+            >
+              github.com/IsmayilOfficial
+            </a>
           </p>
           <button
             type="button"

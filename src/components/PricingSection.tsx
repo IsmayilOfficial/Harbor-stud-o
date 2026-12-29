@@ -144,6 +144,8 @@ export function PricingSection({ accentColor, onSelectFree }: PricingSectionProp
     const payload = {
       orderId: orderComplete.orderId,
       product: 'Harbor Studio — 15 React & TypeScript Projects',
+      creator: 'Ismayil Tahmazov',
+      github: 'https://github.com/IsmayilOfficial',
       license: orderComplete.plan.name,
       buyerName: buyerName.trim(),
       buyerEmail: orderComplete.email,
