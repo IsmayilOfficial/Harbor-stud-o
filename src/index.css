@@ -45,6 +45,42 @@
   animation-play-state: paused;
 }
 
+:root {
+  --accent-color: #2563EB;
+  --site-radius-card: 1rem;
+  --site-radius-panel: 0.75rem;
+  --site-radius-btn: 0.5rem;
+}
+
+/* Propagate Theme Customizer tokens cleanly to all 15 self-contained Hub demos */
+.hub-themed-preview .bg-blue-600 {
+  background-color: var(--accent-color);
+}
+.hub-themed-preview .hover\:bg-blue-700:hover {
+  background-color: var(--accent-color);
+  filter: brightness(0.92);
+}
+.hub-themed-preview .text-blue-600,
+.dark .hub-themed-preview .dark\:text-blue-400 {
+  color: var(--accent-color);
+}
+.hub-themed-preview .border-blue-600,
+.hub-themed-preview .focus\:border-blue-600:focus {
+  border-color: var(--accent-color);
+}
+.hub-themed-preview .focus-visible\:outline-blue-600:focus-visible {
+  outline-color: var(--accent-color);
+}
+.hub-themed-preview .rounded-2xl {
+  border-radius: var(--site-radius-card);
+}
+.hub-themed-preview .rounded-xl {
+  border-radius: var(--site-radius-panel);
+}
+.hub-themed-preview .rounded-lg {
+  border-radius: var(--site-radius-btn);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-kenburns,
   .animate-kenburns-paused {

@@ -32,6 +32,7 @@ import { Questions } from '../projects/Questions';
 import { MediaFrame } from './MediaFrame';
 import { PricingSection } from './PricingSection';
 import { LaunchKitSection } from './LaunchKitSection';
+import { HomeLeadCapture, HomeMiniDemos } from './HomeInteractiveBlocks';
 import type { CurrencyCode, SiteSectionTab } from './CommandPalette';
 import type { RadiusScale } from './ThemeCustomizer';
 
@@ -844,6 +845,21 @@ export function MixedWebsite({
             </div>
           </section>
 
+          {/* Live Interactive Mini-Demos */}
+          <HomeMiniDemos
+            accentColor={accentColor}
+            radiusScale={radiusScale}
+            onOpenProject={onOpenProject}
+            onOpenHub={onOpenHub}
+          />
+
+          {/* Newsletter & Free Sample Pack Lead Capture */}
+          <HomeLeadCapture
+            accentColor={accentColor}
+            radiusScale={radiusScale}
+            onOpenHub={onOpenHub}
+          />
+
           {/* FAQ */}
           <section className="border-t border-slate-200 bg-white py-16 dark:border-slate-800 dark:bg-slate-900/50">
             <div className="mx-auto max-w-7xl px-5 sm:px-8">
@@ -863,7 +879,7 @@ export function MixedWebsite({
 
       {/* === TAB 2: INTERACTIVE DEMOS === */}
       {activeTab === 'demos' ? (
-        <main className="mx-auto max-w-7xl space-y-20 px-5 pb-20 pt-28 sm:px-8">
+        <main className="hub-themed-preview mx-auto max-w-7xl space-y-20 px-5 pb-20 pt-28 sm:px-8">
           <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-8 md:flex-row md:items-end dark:border-slate-800">
             <div className="max-w-2xl space-y-2">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -1095,6 +1111,7 @@ export function MixedWebsite({
         <main className="pt-16">
           <LaunchKitSection
             accentColor={accentColor}
+            radiusScale={radiusScale}
             onOpenHub={onOpenHub}
             onOpenProject={onOpenProject}
           />

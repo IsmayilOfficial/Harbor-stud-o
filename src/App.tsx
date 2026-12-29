@@ -209,6 +209,7 @@ export default function App() {
   }, [darkMode]);
 
   useEffect(() => {
+    document.documentElement.style.setProperty('--accent-color', accentColor.toUpperCase());
     try {
       window.localStorage.setItem(ACCENT_STORAGE_KEY, accentColor.toUpperCase());
     } catch {
@@ -217,6 +218,15 @@ export default function App() {
   }, [accentColor]);
 
   useEffect(() => {
+    const radiusMap: Record<RadiusScale, { card: string; panel: string; btn: string }> = {
+      sharp: { card: '0.375rem', panel: '0.25rem', btn: '0.25rem' },
+      balanced: { card: '1rem', panel: '0.75rem', btn: '0.5rem' },
+      soft: { card: '1.5rem', panel: '1.125rem', btn: '0.875rem' },
+    };
+    const tokens = radiusMap[radiusScale];
+    document.documentElement.style.setProperty('--site-radius-card', tokens.card);
+    document.documentElement.style.setProperty('--site-radius-panel', tokens.panel);
+    document.documentElement.style.setProperty('--site-radius-btn', tokens.btn);
     try {
       window.localStorage.setItem(RADIUS_STORAGE_KEY, radiusScale);
     } catch {
@@ -766,7 +776,7 @@ export default function App() {
 
               <section aria-label={`${activeProject.title} ${viewMode}`}>
                 {viewMode === 'preview' ? (
-                  renderProjectDemo(activeProject.id)
+                  <div className="hub-themed-preview">{renderProjectDemo(activeProject.id)}</div>
                 ) : (
                   <ProjectOverview project={activeProject} />
                 )}
@@ -774,6 +784,8 @@ export default function App() {
             </>
           ) : (
             <OverviewGrid
+              accentColor={accentColor}
+              radiusScale={radiusScale}
               completedIds={completedIds}
               bookmarkedIds={bookmarkedIds}
               onOpenProject={navigateToProject}

@@ -1,16 +1,25 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Check,
   ChevronDown,
+  Copy,
   Download,
   ExternalLink,
+  KeyRound,
   Link2,
+  ShieldAlert,
   ShieldCheck,
   Tag,
   Trash2,
   X,
 } from 'lucide-react';
 import type { CurrencyCode } from './CommandPalette';
+import { downloadCsvFile } from '../utils/kitExports';
+import {
+  clearCapturedLeads,
+  loadCapturedLeads,
+  type CapturedLead,
+} from '../utils/leadsStorage';
 
 export interface PlanTier {
   id: 'starter' | 'pro' | 'agency';
@@ -26,7 +35,11 @@ export interface PlanTier {
 
 interface SavedOrder {
   orderId: string;
+  planId: 'pro' | 'agency';
   planName: string;
+  licenseKey: string;
+  seats: number;
+  status: 'active' | 'revoked';
   buyerName: string;
   buyerEmail: string;
   currency: CurrencyCode;
@@ -132,12 +145,55 @@ function sanitizeHttpsUrl(raw: string): string | null {
   }
 }
 
+const KEY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function randomBlock(length = 4): string {
+  let out = '';
+  for (let i = 0; i < length; i += 1) {
+    out += KEY_ALPHABET[Math.floor(Math.random() * KEY_ALPHABET.length)];
+  }
+  return out;
+}
+
+function generateLicenseKey(planId: 'pro' | 'agency'): string {
+  const prefix = planId === 'agency' ? 'AGY' : 'PRO';
+  return `HS-${prefix}-${randomBlock()}-${randomBlock()}-${randomBlock()}`;
+}
+
 function loadSavedOrders(): SavedOrder[] {
   try {
     const raw = window.localStorage.getItem(ORDERS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+      .map((item) => {
+        const planName = typeof item.planName === 'string' ? item.planName : 'Pro License';
+        const inferredPlan: 'pro' | 'agency' =
+          item.planId === 'agency' || planName.toLowerCase().includes('agency') ? 'agency' : 'pro';
+        const orderId = typeof item.orderId === 'string' ? item.orderId : `HS-${randomBlock(6)}`;
+        return {
+          orderId,
+          planId: inferredPlan,
+          planName,
+          licenseKey:
+            typeof item.licenseKey === 'string' && item.licenseKey
+              ? item.licenseKey
+              : `HS-${inferredPlan === 'agency' ? 'AGY' : 'PRO'}-${orderId.replace(/[^A-Z0-9]/gi, '').slice(-4).padEnd(4, '0')}-9K4M-2026`,
+          seats: typeof item.seats === 'number' ? item.seats : inferredPlan === 'agency' ? 10 : 1,
+          status: item.status === 'revoked' ? 'revoked' : 'active',
+          buyerName: typeof item.buyerName === 'string' ? item.buyerName : 'Customer',
+          buyerEmail: typeof item.buyerEmail === 'string' ? item.buyerEmail : '',
+          currency:
+            item.currency === 'EUR' || item.currency === 'GBP' || item.currency === 'AZN'
+              ? item.currency
+              : 'USD',
+          amountPaid: typeof item.amountPaid === 'number' ? item.amountPaid : 0,
+          promoUsed: Boolean(item.promoUsed),
+          issuedAt: typeof item.issuedAt === 'string' ? item.issuedAt : new Date().toISOString(),
+        };
+      });
   } catch {
     return [];
   }
@@ -178,6 +234,7 @@ export function PricingSection({
   const [promoError, setPromoError] = useState<string | null>(null);
   const [orderComplete, setOrderComplete] = useState<SavedOrder | null>(null);
   const [savedOrders, setSavedOrders] = useState<SavedOrder[]>(loadSavedOrders);
+  const [capturedLeads, setCapturedLeads] = useState<CapturedLead[]>(loadCapturedLeads);
 
   const [paymentLinks, setPaymentLinks] = useState<PaymentLinksConfig>(loadPaymentLinks);
   const [linksPanelOpen, setLinksPanelOpen] = useState(false);
@@ -185,6 +242,11 @@ export function PricingSection({
   const [agencyLinkDraft, setAgencyLinkDraft] = useState(() => loadPaymentLinks().agencyUrl);
   const [linksFeedback, setLinksFeedback] = useState<string | null>(null);
   const [linksError, setLinksError] = useState<string | null>(null);
+
+  // License Verifier & copy state
+  const [verifyInput, setVerifyInput] = useState('');
+  const [verifiedQuery, setVerifiedQuery] = useState<string | null>(null);
+  const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -276,10 +338,15 @@ export function PricingSection({
 
   const handleCheckoutSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!selectedPlan) return;
+    if (!selectedPlan || selectedPlan.id === 'starter') return;
+    const planId = selectedPlan.id;
     const order: SavedOrder = {
       orderId: `HS-${Math.floor(100000 + Math.random() * 900000)}`,
+      planId,
       planName: selectedPlan.name,
+      licenseKey: generateLicenseKey(planId),
+      seats: planId === 'agency' ? 10 : 1,
+      status: 'active',
       buyerName: buyerName.trim(),
       buyerEmail: buyerEmail.trim(),
       currency,
@@ -289,6 +356,28 @@ export function PricingSection({
     };
     setSavedOrders((prev) => [order, ...prev]);
     setOrderComplete(order);
+    setVerifyInput(order.licenseKey);
+    setVerifiedQuery(order.licenseKey);
+  };
+
+  const toggleOrderStatus = (orderId: string) => {
+    setSavedOrders((prev) =>
+      prev.map((order) =>
+        order.orderId === orderId
+          ? { ...order, status: order.status === 'active' ? 'revoked' : 'active' }
+          : order
+      )
+    );
+  };
+
+  const copyLicenseKey = async (key: string, id: string) => {
+    try {
+      await navigator.clipboard.writeText(key);
+      setCopiedKeyId(id);
+      window.setTimeout(() => setCopiedKeyId((prev) => (prev === id ? null : prev)), 1800);
+    } catch {
+      setCopiedKeyId(null);
+    }
   };
 
   const downloadReceipt = (order: SavedOrder) => {
@@ -297,7 +386,7 @@ export function PricingSection({
       product: 'Harbor Studio — 15 React & TypeScript Projects',
       creator: 'Ismayil Tahmazov',
       github: 'https://github.com/IsmayilOfficial',
-      note: 'Demo receipt stored locally; connect Stripe or Lemon Squeezy for live billing.',
+      note: 'Demo license stored locally in browser storage; connect Stripe or Lemon Squeezy for live billing.',
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -318,6 +407,83 @@ export function PricingSection({
     anchor.click();
     URL.revokeObjectURL(url);
   };
+
+  const exportOrdersCsv = () => {
+    if (savedOrders.length === 0) return;
+    downloadCsvFile(
+      'harbor-orders-analytics.csv',
+      [
+        'Order ID',
+        'License Key',
+        'Status',
+        'Plan',
+        'Seats',
+        'Buyer Name',
+        'Buyer Email',
+        'Currency',
+        'Amount Paid',
+        'Promo Used',
+        'Issued At',
+      ],
+      savedOrders.map((order) => [
+        order.orderId,
+        order.licenseKey,
+        order.status,
+        order.planName,
+        order.seats,
+        order.buyerName,
+        order.buyerEmail,
+        order.currency,
+        order.amountPaid.toFixed(2),
+        order.promoUsed ? 'HARBOR20' : 'None',
+        order.issuedAt,
+      ])
+    );
+  };
+
+  const exportLeadsCsv = () => {
+    if (capturedLeads.length === 0) return;
+    downloadCsvFile(
+      'harbor-leads-analytics.csv',
+      ['Lead ID', 'Name', 'Email', 'Source', 'Sample ZIP Downloaded', 'Captured At'],
+      capturedLeads.map((lead) => [
+        lead.id,
+        lead.name,
+        lead.email,
+        lead.source,
+        lead.sampleDownloaded ? 'Yes' : 'No',
+        lead.capturedAt,
+      ])
+    );
+  };
+
+  const handleVerifySubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const cleaned = verifyInput.trim().toUpperCase();
+    setVerifiedQuery(cleaned || null);
+  };
+
+  const verifiedOrder = useMemo(() => {
+    if (!verifiedQuery) return null;
+    return (
+      savedOrders.find((order) => order.licenseKey.toUpperCase() === verifiedQuery.toUpperCase()) ??
+      null
+    );
+  }, [savedOrders, verifiedQuery]);
+
+  const analyticsSummary = useMemo(() => {
+    const activeCount = savedOrders.filter((o) => o.status === 'active').length;
+    const totalUsdEquivalent = savedOrders.reduce((sum, order) => {
+      const rate = CURRENCY_CONFIG[order.currency]?.rate || 1;
+      return sum + order.amountPaid / rate;
+    }, 0);
+    return {
+      totalOrders: savedOrders.length,
+      activeCount,
+      totalUsdEquivalent,
+      leadCount: capturedLeads.length,
+    };
+  }, [capturedLeads.length, savedOrders]);
 
   return (
     <section
@@ -588,71 +754,317 @@ export function PricingSection({
           ) : null}
         </div>
 
-        {/* Local Demo Order History */}
-        {savedOrders.length > 0 ? (
-          <div className="mt-12 overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Saved demo orders ({savedOrders.length})
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Stored locally in your browser
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={exportAllOrders}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>Export JSON</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSavedOrders([])}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:border-slate-700 dark:text-rose-400 dark:hover:bg-rose-950/30"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>Clear</span>
-                </button>
-              </div>
+        {/* Saved Licenses, License Verifier & Seller Analytics */}
+        <div className="mt-12 space-y-8">
+          {/* Analytics Summary Strip */}
+          <div className="grid grid-cols-2 divide-x divide-y divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 bg-white sm:grid-cols-4 sm:divide-y-0 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+            <div className="px-6 py-5">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Saved demo orders</p>
+              <p className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums dark:text-slate-100">
+                {analyticsSummary.totalOrders}
+              </p>
             </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[560px] text-left text-xs">
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {savedOrders.map((order) => (
-                    <tr key={order.orderId} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                      <td className="px-6 py-3 font-mono font-semibold text-slate-900 tabular-nums dark:text-slate-100">
-                        {order.orderId}
-                      </td>
-                      <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
-                        {order.planName}
-                      </td>
-                      <td className="px-4 py-3 text-slate-500 dark:text-slate-400">
-                        {order.buyerEmail}
-                      </td>
-                      <td className="px-4 py-3 font-mono font-medium text-slate-900 tabular-nums dark:text-slate-100">
-                        {formatMoney(order.amountPaid, order.currency, true)} {order.currency}
-                      </td>
-                      <td className="px-6 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => downloadReceipt(order)}
-                          className="font-medium text-blue-600 hover:underline dark:text-blue-400"
-                        >
-                          Receipt
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="px-6 py-5">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Active licenses</p>
+              <p className="mt-1 font-mono text-2xl font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">
+                {analyticsSummary.activeCount}
+              </p>
+            </div>
+            <div className="px-6 py-5">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Est. demo revenue (USD)</p>
+              <p className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums dark:text-slate-100">
+                ${analyticsSummary.totalUsdEquivalent.toFixed(0)}
+              </p>
+            </div>
+            <div className="px-6 py-5">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Captured sample leads</p>
+              <p className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums dark:text-slate-100">
+                {analyticsSummary.leadCount}
+              </p>
             </div>
           </div>
-        ) : null}
+
+          {/* In-App License Key Verifier */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+              <div className="flex items-start gap-3">
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  <KeyRound className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    In-app license key verifier
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Paste any issued key below to validate license tier, seat count, and active status.
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={handleVerifySubmit} className="flex w-full gap-2 md:w-auto md:min-w-[380px]">
+                <input
+                  type="text"
+                  value={verifyInput}
+                  onChange={(e) => setVerifyInput(e.target.value)}
+                  placeholder="HS-PRO-XXXX-XXXX-XXXX"
+                  aria-label="License key to verify"
+                  className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 font-mono text-xs uppercase text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+                <button
+                  type="submit"
+                  className="whitespace-nowrap rounded-lg px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-95"
+                  style={{ backgroundColor: accentColor }}
+                >
+                  Verify key
+                </button>
+              </form>
+            </div>
+
+            {verifiedQuery ? (
+              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+                {verifiedOrder ? (
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      {verifiedOrder.status === 'active' ? (
+                        <ShieldCheck
+                          className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <ShieldAlert
+                          className="mt-0.5 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <div className="space-y-0.5 text-xs">
+                        <p className="font-semibold text-slate-900 dark:text-slate-100">
+                          {verifiedOrder.status === 'active'
+                            ? `Verified active ${verifiedOrder.planName}`
+                            : `Revoked ${verifiedOrder.planName}`}
+                        </p>
+                        <p className="text-slate-600 dark:text-slate-400">
+                          Holder: {verifiedOrder.buyerName} ({verifiedOrder.buyerEmail}) ·{' '}
+                          <span className="font-mono tabular-nums">{verifiedOrder.seats}</span>{' '}
+                          {verifiedOrder.seats === 1 ? 'seat' : 'seats'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleOrderStatus(verifiedOrder.orderId)}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                      >
+                        {verifiedOrder.status === 'active' ? 'Simulate revoke' : 'Reactivate'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => downloadReceipt(verifiedOrder)}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                      >
+                        Certificate
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-rose-600 dark:text-rose-400">
+                    No saved local license matches{' '}
+                    <span className="font-mono font-semibold">{verifiedQuery}</span>. Complete a demo order above to issue a verifiable key.
+                  </p>
+                )}
+              </div>
+            ) : null}
+          </div>
+
+          {/* Local Demo Order & License History */}
+          {savedOrders.length > 0 ? (
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    Saved orders & licenses ({savedOrders.length})
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Stored locally in your browser without login
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={exportOrdersCsv}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Orders CSV</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exportAllOrders}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>JSON</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSavedOrders([]);
+                      setVerifiedQuery(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:border-slate-700 dark:text-rose-400 dark:hover:bg-rose-950/30"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Clear</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
+                      <th className="px-6 py-2.5">Order</th>
+                      <th className="px-4 py-2.5">License Key</th>
+                      <th className="px-4 py-2.5">Plan</th>
+                      <th className="px-4 py-2.5">Buyer</th>
+                      <th className="px-4 py-2.5">Paid</th>
+                      <th className="px-4 py-2.5">Status</th>
+                      <th className="px-6 py-2.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {savedOrders.map((order) => (
+                      <tr key={order.orderId} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                        <td className="px-6 py-3 font-mono font-semibold text-slate-900 tabular-nums dark:text-slate-100">
+                          {order.orderId}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-1.5">
+                            <code className="font-mono text-[11px] text-slate-700 dark:text-slate-300">
+                              {order.licenseKey}
+                            </code>
+                            <button
+                              type="button"
+                              onClick={() => copyLicenseKey(order.licenseKey, order.orderId)}
+                              aria-label={`Copy license key for ${order.orderId}`}
+                              className="inline-flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                            >
+                              {copiedKeyId === order.orderId ? (
+                                <Check className="h-3 w-3 text-emerald-600" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                            </button>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
+                          {order.planName} ({order.seats} {order.seats === 1 ? 'seat' : 'seats'})
+                        </td>
+                        <td className="px-4 py-3 text-slate-500 dark:text-slate-400">
+                          {order.buyerEmail}
+                        </td>
+                        <td className="px-4 py-3 font-mono font-medium text-slate-900 tabular-nums dark:text-slate-100">
+                          {formatMoney(order.amountPaid, order.currency, true)} {order.currency}
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            type="button"
+                            onClick={() => toggleOrderStatus(order.orderId)}
+                            className={`font-medium ${
+                              order.status === 'active'
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            {order.status === 'active' ? 'Active' : 'Revoked'}
+                          </button>
+                        </td>
+                        <td className="px-6 py-3 text-right space-x-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setVerifyInput(order.licenseKey);
+                              setVerifiedQuery(order.licenseKey);
+                            }}
+                            className="font-medium text-slate-600 hover:underline dark:text-slate-300"
+                          >
+                            Verify
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => downloadReceipt(order)}
+                            className="font-medium hover:underline"
+                            style={{ color: accentColor }}
+                          >
+                            Receipt
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Captured Newsletter & Sample Pack Leads */}
+          {capturedLeads.length > 0 ? (
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    Captured sample-pack leads ({capturedLeads.length})
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Collected from the Home free sample ZIP form
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={exportLeadsCsv}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Leads CSV</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearCapturedLeads();
+                      setCapturedLeads([]);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:border-slate-700 dark:text-rose-400 dark:hover:bg-rose-950/30"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Clear</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[560px] text-left text-xs">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {capturedLeads.map((lead) => (
+                      <tr key={lead.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                        <td className="px-6 py-3 font-mono font-semibold text-slate-900 tabular-nums dark:text-slate-100">
+                          {lead.id}
+                        </td>
+                        <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{lead.name}</td>
+                        <td className="px-4 py-3 text-slate-500 dark:text-slate-400">{lead.email}</td>
+                        <td className="px-4 py-3 text-slate-500 dark:text-slate-400">{lead.source}</td>
+                        <td className="px-6 py-3 text-right font-mono text-slate-400 tabular-nums">
+                          {lead.capturedAt.slice(0, 10)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
+        </div>
 
         <p className="mt-6 flex items-center justify-center gap-2 text-center text-xs text-slate-500 dark:text-slate-400">
           <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
@@ -704,14 +1116,30 @@ export function PricingSection({
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-left text-sm dark:border-slate-800 dark:bg-slate-800/50">
+                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-left text-sm dark:border-slate-800 dark:bg-slate-800/50">
                   <div className="flex justify-between py-1">
                     <span className="text-slate-500 dark:text-slate-400">Plan</span>
                     <span className="font-medium text-slate-900 dark:text-slate-100">
-                      {orderComplete.planName}
+                      {orderComplete.planName} ({orderComplete.seats}{' '}
+                      {orderComplete.seats === 1 ? 'seat' : 'seats'})
                     </span>
                   </div>
-                  <div className="flex justify-between py-1">
+                  <div className="flex items-center justify-between gap-2 py-1">
+                    <span className="text-slate-500 dark:text-slate-400">License key</span>
+                    <button
+                      type="button"
+                      onClick={() => copyLicenseKey(orderComplete.licenseKey, 'modal-key')}
+                      className="inline-flex items-center gap-1.5 rounded border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs font-semibold text-slate-900 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    >
+                      <span>{orderComplete.licenseKey}</span>
+                      {copiedKeyId === 'modal-key' ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5 text-slate-400" />
+                      )}
+                    </button>
+                  </div>
+                  <div className="flex justify-between border-t border-slate-200 pt-2 dark:border-slate-700">
                     <span className="text-slate-500 dark:text-slate-400">Total (demo)</span>
                     <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
                       {formatMoney(orderComplete.amountPaid, orderComplete.currency, true)}{' '}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Bookmark, Check, RotateCcw, Search } from 'lucide-react';
+import { ArrowRight, Bookmark, Check, Download, Loader2, RotateCcw, Search } from 'lucide-react';
 import {
   GENERATED_ASSETS,
   PROJECT_CATEGORIES,
@@ -8,10 +8,20 @@ import {
   type ProjectId,
   type ProjectMeta,
 } from '../data/projects';
+import { downloadFullUiKitZip } from '../utils/kitExports';
+import type { RadiusScale } from './ThemeCustomizer';
 
 type StatusFilter = 'all' | 'completed' | 'bookmarked' | 'remaining';
 
+const CARD_RADIUS_MAP: Record<RadiusScale, string> = {
+  sharp: 'rounded-md',
+  balanced: 'rounded-2xl',
+  soft: 'rounded-3xl',
+};
+
 interface OverviewGridProps {
+  accentColor: string;
+  radiusScale: RadiusScale;
   completedIds: Set<ProjectId>;
   bookmarkedIds: Set<ProjectId>;
   onOpenProject: (id: ProjectId) => void;
@@ -258,6 +268,8 @@ function ProjectThumbnail({ project }: { project: ProjectMeta }) {
 }
 
 export function OverviewGrid({
+  accentColor,
+  radiusScale,
   completedIds,
   bookmarkedIds,
   onOpenProject,
@@ -268,7 +280,19 @@ export function OverviewGrid({
   const [categoryFilter, setCategoryFilter] = useState<'All' | ProjectCategory>('All');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isZipping, setIsZipping] = useState(false);
 
+  const handleDownloadKit = async () => {
+    if (isZipping) return;
+    setIsZipping(true);
+    try {
+      await downloadFullUiKitZip(accentColor, radiusScale);
+    } finally {
+      setIsZipping(false);
+    }
+  };
+
+  const cardRadius = CARD_RADIUS_MAP[radiusScale];
   const completedCount = completedIds.size;
   const bookmarkedCount = bookmarkedIds.size;
   const progressPercent = Math.round((completedCount / PROJECTS.length) * 100);
@@ -306,6 +330,22 @@ export function OverviewGrid({
           <p className="text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-400">
             Explore live demos, compare Vanilla JS and React code side-by-side, and track every project you complete or bookmark locally.
           </p>
+          <div className="pt-2">
+            <button
+              type="button"
+              disabled={isZipping}
+              onClick={handleDownloadKit}
+              className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60"
+              style={{ backgroundColor: accentColor }}
+            >
+              {isZipping ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>{isZipping ? 'Compressing ZIP...' : 'Download all 15 components (.zip)'}</span>
+            </button>
+          </div>
         </div>
 
         <div className="w-full max-w-xs space-y-2.5">
@@ -313,14 +353,17 @@ export function OverviewGrid({
             <span className="font-medium text-slate-700 dark:text-slate-300">
               Progress: <span className="font-mono tabular-nums">{completedCount}/{PROJECTS.length}</span> completed
             </span>
-            <span className="font-mono font-semibold text-blue-600 tabular-nums dark:text-blue-400">
+            <span
+              className="font-mono font-semibold tabular-nums"
+              style={{ color: accentColor }}
+            >
               {progressPercent}%
             </span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
             <div
-              className="h-full rounded-full bg-blue-600 transition-all duration-300 dark:bg-blue-500"
-              style={{ width: `${progressPercent}%` }}
+              className="h-full rounded-full transition-all duration-300"
+              style={{ width: `${progressPercent}%`, backgroundColor: accentColor }}
             />
           </div>
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
@@ -439,7 +482,7 @@ export function OverviewGrid({
             return (
               <article
                 key={project.id}
-                className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
+                className={`group flex flex-col overflow-hidden border border-slate-200 bg-white transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700 ${cardRadius}`}
               >
                 <button
                   type="button"
@@ -509,7 +552,8 @@ export function OverviewGrid({
                     <button
                       type="button"
                       onClick={() => onOpenProject(project.id)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+                      className="inline-flex items-center gap-1 text-xs font-semibold transition-opacity hover:opacity-80"
+                      style={{ color: accentColor }}
                     >
                       <span>Open</span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

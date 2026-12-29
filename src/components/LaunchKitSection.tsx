@@ -9,6 +9,8 @@ import {
   Download,
   ExternalLink,
   FileText,
+  FolderArchive,
+  Loader2,
   Maximize2,
   Palette,
   Pause,
@@ -21,9 +23,17 @@ import {
 } from 'lucide-react';
 import { GENERATED_ASSETS, type ProjectId } from '../data/projects';
 import { SELLER_DOCS, type SellerDoc } from '../data/sellerDocs';
+import {
+  buildFullUiKitEntries,
+  downloadFullUiKitZip,
+  downloadSellerLaunchKitZip,
+  type ZipExportResult,
+} from '../utils/kitExports';
+import type { RadiusScale } from './ThemeCustomizer';
 
 interface LaunchKitSectionProps {
   accentColor: string;
+  radiusScale: RadiusScale;
   onOpenHub: () => void;
   onOpenProject: (id: ProjectId) => void;
 }
@@ -156,6 +166,7 @@ const ROLE_TABS: Array<{ id: RoleId; label: string; icon: typeof Code2 }> = [
 
 export function LaunchKitSection({
   accentColor,
+  radiusScale,
   onOpenHub,
   onOpenProject,
 }: LaunchKitSectionProps) {
@@ -177,11 +188,19 @@ export function LaunchKitSection({
   const [proShare, setProShare] = useState(75);
   const [platformFeePct, setPlatformFeePct] = useState(5);
 
-  // Seller Docs state
+  // Seller Docs & JSZip packager state
   const [activeDocId, setActiveDocId] = useState<SellerDoc['id']>('readme');
   const [docCopied, setDocCopied] = useState(false);
+  const [manifestOpen, setManifestOpen] = useState(false);
+  const [zipTarget, setZipTarget] = useState<'kit' | 'docs' | null>(null);
+  const [zipProgress, setZipProgress] = useState(0);
+  const [lastZipResult, setLastZipResult] = useState<ZipExportResult | null>(null);
 
   const activeDoc = SELLER_DOCS.find((d) => d.id === activeDocId) ?? SELLER_DOCS[0];
+  const fullKitManifest = useMemo(
+    () => buildFullUiKitEntries(accentColor, radiusScale),
+    [accentColor, radiusScale]
+  );
 
   const activeChapter = TOUR_CHAPTERS[chapterIndex];
 
@@ -251,11 +270,28 @@ export function LaunchKitSection({
     URL.revokeObjectURL(url);
   };
 
-  const downloadBundle = () => {
-    const combined = SELLER_DOCS.map(
-      (doc) => `<!-- ===== ${doc.filename} ===== -->\n\n${doc.content}`
-    ).join('\n\n---\n\n');
-    downloadFile('harbor-studio-seller-kit.md', combined);
+  const handleDownloadSellerDocsZip = async () => {
+    if (zipTarget) return;
+    setZipTarget('docs');
+    setZipProgress(0);
+    try {
+      const result = await downloadSellerLaunchKitZip(accentColor, radiusScale, setZipProgress);
+      setLastZipResult(result);
+    } finally {
+      setZipTarget(null);
+    }
+  };
+
+  const handleDownloadFullKitZip = async () => {
+    if (zipTarget) return;
+    setZipTarget('kit');
+    setZipProgress(0);
+    try {
+      const result = await downloadFullUiKitZip(accentColor, radiusScale, setZipProgress);
+      setLastZipResult(result);
+    } finally {
+      setZipTarget(null);
+    }
   };
 
   return (
@@ -774,66 +810,148 @@ export function LaunchKitSection({
           </div>
         </div>
 
-        {/* 4. Downloadable Seller Kit Docs (Synced README, LICENSE, CHANGELOG, Launch Copy) */}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex flex-col justify-between gap-4 border-b border-slate-200 px-6 py-4 lg:flex-row lg:items-center dark:border-slate-800">
-            <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-950">
-              {SELLER_DOCS.map((doc) => (
-                <button
-                  key={doc.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveDocId(doc.id);
-                    setDocCopied(false);
-                  }}
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                    activeDocId === doc.id
-                      ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
-                  }`}
+        {/* 4. JSZip Kit Packager & Seller Docs (Synced README, LICENSE, CHANGELOG, Launch Copy) */}
+        <div className="space-y-6">
+          {/* JSZip Packager Banner */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+              <div className="flex items-start gap-3.5">
+                <span
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
+                  style={{ backgroundColor: accentColor }}
                 >
-                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{doc.label}</span>
+                  <FolderArchive className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                    Client-side JSZip kit packager
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    Compresses all 15 React + TypeScript components, seller documentation, <span className="font-mono">package.json</span>, and live Tailwind v4 theme CSS into one archive (<span className="font-mono tabular-nums">{fullKitManifest.length}</span> files).
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setManifestOpen((prev) => !prev)}
+                  aria-expanded={manifestOpen}
+                  className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  {manifestOpen ? 'Hide file list' : `Inspect files (${fullKitManifest.length})`}
                 </button>
-              ))}
+                <button
+                  type="button"
+                  disabled={zipTarget !== null}
+                  onClick={handleDownloadSellerDocsZip}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  {zipTarget === 'docs' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {zipTarget === 'docs' ? `Zipping ${zipProgress}%` : 'Seller Docs (.zip)'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={zipTarget !== null}
+                  onClick={handleDownloadFullKitZip}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60"
+                  style={{ backgroundColor: accentColor }}
+                >
+                  {zipTarget === 'kit' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {zipTarget === 'kit'
+                      ? `Compressing ${zipProgress}%`
+                      : 'Download Complete Kit (.zip)'}
+                  </span>
+                </button>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={copyActiveDoc}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                {docCopied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{docCopied ? 'Copied' : `Copy ${activeDoc.filename}`}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => downloadFile(activeDoc.filename, activeDoc.content)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Download file</span>
-              </button>
-              <button
-                type="button"
-                onClick={downloadBundle}
-                className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white"
-                style={{ backgroundColor: accentColor }}
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Download all docs</span>
-              </button>
+            {lastZipResult ? (
+              <p className="mt-4 flex items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  Generated <span className="font-mono">{lastZipResult.filename}</span> ({lastZipResult.fileCount} files · {lastZipResult.sizeKb} KB compressed)
+                </span>
+              </p>
+            ) : null}
+
+            {manifestOpen ? (
+              <div className="mt-4 grid gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-3 dark:border-slate-800 dark:bg-slate-950/60">
+                {fullKitManifest.map((entry) => (
+                  <div
+                    key={entry.name}
+                    className="truncate font-mono text-[11px] text-slate-600 dark:text-slate-300"
+                    title={entry.name}
+                  >
+                    {entry.name}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-col justify-between gap-4 border-b border-slate-200 px-6 py-4 lg:flex-row lg:items-center dark:border-slate-800">
+              <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-950">
+                {SELLER_DOCS.map((doc) => (
+                  <button
+                    key={doc.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveDocId(doc.id);
+                      setDocCopied(false);
+                    }}
+                    className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                      activeDocId === doc.id
+                        ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{doc.label}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={copyActiveDoc}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  {docCopied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span>{docCopied ? 'Copied' : `Copy ${activeDoc.filename}`}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => downloadFile(activeDoc.filename, activeDoc.content)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Download {activeDoc.filename}</span>
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div className="border-b border-slate-800 bg-slate-900 px-6 py-2 text-xs text-slate-400">
-            {activeDoc.description}
-          </div>
+            <div className="border-b border-slate-800 bg-slate-900 px-6 py-2 text-xs text-slate-400">
+              {activeDoc.description}
+            </div>
 
-          <pre className="max-h-[420px] overflow-auto bg-slate-950 p-6 font-mono text-xs leading-relaxed text-slate-200">
-            <code>{activeDoc.content}</code>
-          </pre>
+            <pre className="max-h-[420px] overflow-auto bg-slate-950 p-6 font-mono text-xs leading-relaxed text-slate-200">
+              <code>{activeDoc.content}</code>
+            </pre>
+          </div>
         </div>
       </div>
 
