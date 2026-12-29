@@ -102,7 +102,7 @@ export function HomeMiniDemos({
           className="inline-flex items-center gap-1.5 self-start text-sm font-semibold transition-opacity hover:opacity-80 md:self-end"
           style={{ color: accentColor }}
         >
-          <span>Browse all 15 in Hub</span>
+          <span>Browse all 16 in Hub</span>
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
@@ -397,7 +397,7 @@ export function HomeLeadCapture({
                   onClick={onOpenHub}
                   className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
-                  Open all 15 in Hub
+                  Open all 16 in Hub
                 </button>
                 <button
                   type="button"

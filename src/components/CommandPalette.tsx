@@ -5,9 +5,11 @@ import {
   Coins,
   CreditCard,
   Globe,
+  Keyboard,
   LayoutGrid,
   Moon,
   Palette,
+  RefreshCw,
   Rocket,
   Search,
   Sparkles,
@@ -37,6 +39,8 @@ interface CommandPaletteProps {
   onOpenHub: () => void;
   onOpenProject: (id: ProjectId) => void;
   onSelectCurrency: (currency: CurrencyCode) => void;
+  onOpenShortcuts?: () => void;
+  onSyncLiveFx?: () => void;
 }
 
 export function CommandPalette({
@@ -49,12 +53,15 @@ export function CommandPalette({
   onOpenHub,
   onOpenProject,
   onSelectCurrency,
+  onOpenShortcuts,
+  onSyncLiveFx,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const items = useMemo<CommandItem[]>(() => {
+    const projectRangeLabel = `Projects (01–${String(PROJECTS.length).padStart(2, '0')})`;
     const base: CommandItem[] = [
       {
         id: 'nav-home',
@@ -91,7 +98,7 @@ export function CommandPalette({
       {
         id: 'nav-hub',
         group: 'Site Views',
-        label: 'Open 15-Project Hub',
+        label: `Open ${PROJECTS.length}-Project Hub`,
         hint: 'Overview grid & code diffs',
         icon: LayoutGrid,
         action: onOpenHub,
@@ -112,6 +119,33 @@ export function CommandPalette({
         icon: darkMode ? Sun : Moon,
         action: onToggleDarkMode,
       },
+      ...(onSyncLiveFx
+        ? [
+            {
+              id: 'act-sync-fx',
+              group: 'Actions',
+              label: 'Sync live FX exchange rates',
+              hint: 'Pricing',
+              icon: RefreshCw,
+              action: () => {
+                onSyncLiveFx();
+                onSelectSiteTab('pricing');
+              },
+            },
+          ]
+        : []),
+      ...(onOpenShortcuts
+        ? [
+            {
+              id: 'act-shortcuts',
+              group: 'Actions',
+              label: 'Keyboard shortcuts cheat-sheet',
+              hint: '?',
+              icon: Keyboard,
+              action: onOpenShortcuts,
+            },
+          ]
+        : []),
       ...(['USD', 'EUR', 'GBP', 'AZN'] as const).map((code) => ({
         id: `cur-${code}`,
         group: 'Currency',
@@ -127,7 +161,7 @@ export function CommandPalette({
 
     const projectItems: CommandItem[] = PROJECTS.map((project) => ({
       id: `proj-${project.id}`,
-      group: 'Projects (01–15)',
+      group: projectRangeLabel,
       label: `${project.number}. ${project.title}`,
       hint: project.category,
       icon: Code2,
@@ -139,9 +173,11 @@ export function CommandPalette({
     darkMode,
     onOpenHub,
     onOpenProject,
+    onOpenShortcuts,
     onOpenThemeCustomizer,
     onSelectCurrency,
     onSelectSiteTab,
+    onSyncLiveFx,
     onToggleDarkMode,
   ]);
 

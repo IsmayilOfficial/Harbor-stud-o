@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Bookmark, Check, Download, Loader2, RotateCcw, Search } from 'lucide-react';
+import { ArrowRight, Bookmark, Check, Download, Globe, Loader2, RotateCcw, Search } from 'lucide-react';
 import {
   GENERATED_ASSETS,
   PROJECT_CATEGORIES,
@@ -9,6 +9,7 @@ import {
   type ProjectMeta,
 } from '../data/projects';
 import { downloadFullUiKitZip } from '../utils/kitExports';
+import { LiveApiShowcase } from './LiveApiShowcase';
 import type { RadiusScale } from './ThemeCustomizer';
 
 type StatusFilter = 'all' | 'completed' | 'bookmarked' | 'remaining';
@@ -264,6 +265,25 @@ function ProjectThumbnail({ project }: { project: ProjectMeta }) {
           </div>
         </div>
       );
+    case 'weather-fx':
+      return (
+        <div className="flex h-full w-full items-center justify-between gap-3 bg-slate-100 px-5 dark:bg-slate-800/80">
+          <div className="space-y-1">
+            <span className="block font-mono text-2xl font-semibold text-slate-900 tabular-nums dark:text-slate-100">
+              14°C
+            </span>
+            <span className="block font-mono text-[10px] text-slate-500 dark:text-slate-400">
+              Open-Meteo
+            </span>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-right dark:border-slate-700 dark:bg-slate-900">
+            <span className="block font-mono text-xs font-semibold text-blue-600 tabular-nums dark:text-blue-400">
+              1 USD = 1.70 AZN
+            </span>
+            <span className="block font-mono text-[10px] text-slate-400">Live FX</span>
+          </div>
+        </div>
+      );
   }
 }
 
@@ -281,6 +301,7 @@ export function OverviewGrid({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isZipping, setIsZipping] = useState(false);
+  const [showLiveApi, setShowLiveApi] = useState(false);
 
   const handleDownloadKit = async () => {
     if (isZipping) return;
@@ -322,7 +343,7 @@ export function OverviewGrid({
       <div className="flex flex-col justify-between gap-6 border-b border-slate-200 pb-8 md:flex-row md:items-end dark:border-slate-800">
         <div className="max-w-2xl space-y-2">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Interactive learning hub <span aria-hidden="true">·</span> 15 React & TypeScript conversions
+            Interactive learning hub <span aria-hidden="true">·</span> {PROJECTS.length} React & TypeScript conversions
           </p>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl dark:text-slate-100">
             JavaScript Basic Projects
@@ -330,7 +351,7 @@ export function OverviewGrid({
           <p className="text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-400">
             Explore live demos, compare Vanilla JS and React code side-by-side, and track every project you complete or bookmark locally.
           </p>
-          <div className="pt-2">
+          <div className="flex flex-wrap items-center gap-2.5 pt-2">
             <button
               type="button"
               disabled={isZipping}
@@ -343,7 +364,19 @@ export function OverviewGrid({
               ) : (
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-              <span>{isZipping ? 'Compressing ZIP...' : 'Download all 15 components (.zip)'}</span>
+              <span>
+                {isZipping ? 'Compressing ZIP...' : `Download all ${PROJECTS.length} components (.zip)`}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              aria-expanded={showLiveApi}
+              onClick={() => setShowLiveApi((prev) => !prev)}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{showLiveApi ? 'Hide live API demo' : 'Live Weather & FX API'}</span>
             </button>
           </div>
         </div>
@@ -381,6 +414,16 @@ export function OverviewGrid({
           </div>
         </div>
       </div>
+
+      {showLiveApi ? (
+        <section aria-label="Live REST API showcase">
+          <LiveApiShowcase
+            accentColor={accentColor}
+            radiusScale={radiusScale}
+            defaultMode="weather"
+          />
+        </section>
+      ) : null}
 
       {/* Filters toolbar */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">

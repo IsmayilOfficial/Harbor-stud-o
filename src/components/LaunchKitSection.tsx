@@ -89,7 +89,7 @@ const TOUR_CHAPTERS: readonly TourChapter[] = [
   {
     id: 'tour-hub',
     timestamp: '00:54',
-    title: '15-Project Hub & Side-by-Side Code Diffs',
+    title: '16-Project Hub & Side-by-Side Code Diffs',
     summary:
       'Switch effortlessly into the dedicated learning hub to track completed or bookmarked projects, deep-link any URL hash, and copy Vanilla JS vs. React code snippets.',
     highlights: ['Hash-based deep linking', 'Completion progress bar', 'Copyable Vanilla vs. React diffs'],
@@ -631,7 +631,7 @@ export function LaunchKitSection({
                       Free-to-paid value ladder
                     </h4>
                     <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                      Free clones of basic JS exercises are everywhere. Harbor Studio differentiates by bundling all 15 patterns into a finished sellable storefront, adding side-by-side diffs, progress tracking, and commercial client rights.
+                      Free clones of basic JS exercises are everywhere. Harbor Studio differentiates by bundling all 16 patterns into a finished sellable storefront, adding side-by-side diffs, progress tracking, and commercial client rights.
                     </p>
                   </div>
                   <ul className="space-y-2.5 text-sm text-slate-700 dark:text-slate-300">
@@ -827,7 +827,7 @@ export function LaunchKitSection({
                     Client-side JSZip kit packager
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Compresses all 15 React + TypeScript components, seller documentation, <span className="font-mono">package.json</span>, and live Tailwind v4 theme CSS into one archive (<span className="font-mono tabular-nums">{fullKitManifest.length}</span> files).
+                    Compresses all 16 React + TypeScript components, seller documentation, <span className="font-mono">package.json</span>, and live Tailwind v4 theme CSS into one archive (<span className="font-mono tabular-nums">{fullKitManifest.length}</span> files).
                   </p>
                 </div>
               </div>

@@ -17,10 +17,11 @@ async function readBlobAsArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
 }
 
 describe('kitExports & zipBuilder', () => {
-  it('packages all 15 React project source files and 7 documentation/config files into the UI kit manifest', () => {
+  it('packages all 16 React project source files and 7 documentation/config files into the UI kit manifest', () => {
     const entries = buildFullUiKitEntries('#0d9488', 'soft');
     const names = entries.map((entry) => entry.name);
 
+    expect(PROJECTS).toHaveLength(16);
     expect(entries).toHaveLength(PROJECTS.length + 7);
     expect(names).toContain('harbor-studio-kit/README.md');
     expect(names).toContain('harbor-studio-kit/LICENSE.md');
@@ -31,6 +32,7 @@ describe('kitExports & zipBuilder', () => {
     expect(names).toContain('harbor-studio-kit/src/projects-catalog.json');
     expect(names).toContain('harbor-studio-kit/src/projects/Counter.tsx');
     expect(names).toContain('harbor-studio-kit/src/projects/GroceryBud.tsx');
+    expect(names).toContain('harbor-studio-kit/src/projects/WeatherFxDemo.tsx');
 
     const themeCss = entries.find((e) => e.name.endsWith('harbor-theme.css'))?.content ?? '';
     expect(themeCss).toContain('#0D9488');

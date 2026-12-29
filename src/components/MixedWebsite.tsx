@@ -5,6 +5,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Keyboard,
   LayoutGrid,
   Loader2,
   Menu as MenuIcon,
@@ -33,6 +34,8 @@ import { MediaFrame } from './MediaFrame';
 import { PricingSection } from './PricingSection';
 import { LaunchKitSection } from './LaunchKitSection';
 import { HomeLeadCapture, HomeMiniDemos } from './HomeInteractiveBlocks';
+import { LiveApiShowcase } from './LiveApiShowcase';
+import { PWAInstallButton } from './PWAInstallUI';
 import type { CurrencyCode, SiteSectionTab } from './CommandPalette';
 import type { RadiusScale } from './ThemeCustomizer';
 
@@ -43,10 +46,20 @@ interface MixedWebsiteProps {
   radiusScale: RadiusScale;
   currency: CurrencyCode;
   onChangeCurrency: (currency: CurrencyCode) => void;
+  liveRates?: Record<CurrencyCode, number> | null;
+  liveRatesUpdatedAt?: string | null;
+  onSyncLiveRates?: (rates: Record<CurrencyCode, number>, updatedAtLabel: string) => void;
+  onResetLiveRates?: () => void;
+  autoSyncFx?: boolean;
+  onToggleAutoSyncFx?: () => void;
+  onRequestSyncLiveFx?: () => Promise<void> | void;
+  fxSyncing?: boolean;
+  fxSyncError?: string | null;
   darkMode: boolean;
   onToggleDarkMode: () => void;
   onOpenCommand: () => void;
   onOpenTheme: () => void;
+  onOpenShortcuts?: () => void;
   onOpenHub: () => void;
   onOpenProject: (id: ProjectId) => void;
 }
@@ -105,7 +118,7 @@ const GUEST_REVIEWS = [
     initials: 'AJ',
     bg: 'bg-slate-800',
     quote:
-      'Seeing all fifteen interactive patterns working together inside one cohesive page makes state management, modals, and scroll choreography feel completely natural.',
+      'Seeing all sixteen interactive patterns working together inside one cohesive page makes state management, modals, and scroll choreography feel completely natural.',
   },
   {
     id: 2,
@@ -147,10 +160,20 @@ export function MixedWebsite({
   radiusScale,
   currency,
   onChangeCurrency,
+  liveRates = null,
+  liveRatesUpdatedAt = null,
+  onSyncLiveRates,
+  onResetLiveRates,
+  autoSyncFx = false,
+  onToggleAutoSyncFx,
+  onRequestSyncLiveFx,
+  fxSyncing = false,
+  fxSyncError = null,
   darkMode,
   onToggleDarkMode,
   onOpenCommand,
   onOpenTheme,
+  onOpenShortcuts,
   onOpenHub,
   onOpenProject,
 }: MixedWebsiteProps) {
@@ -360,7 +383,7 @@ export function MixedWebsite({
                   className="flex-1 rounded-lg px-3 py-2 text-center text-xs font-semibold text-white"
                   style={{ backgroundColor: accentColor }}
                 >
-                  15-Project Hub
+                  {PROJECTS.length}-Project Hub
                 </button>
               </div>
             </div>
@@ -410,7 +433,7 @@ export function MixedWebsite({
                   className="flex w-full items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
                 >
                   <LayoutGrid className="h-4 w-4 text-slate-500 dark:text-slate-400" />
-                  <span>Open 15-Project Hub</span>
+                  <span>Open {PROJECTS.length}-Project Hub</span>
                 </button>
                 <button
                   type="button"
@@ -445,6 +468,25 @@ export function MixedWebsite({
                   </span>
                   <span className="font-mono text-xs text-slate-400">⌘K</span>
                 </button>
+                {onOpenShortcuts ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawerOpen(false);
+                      onOpenShortcuts();
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Keyboard className="h-4 w-4" />
+                      <span>Keyboard shortcuts</span>
+                    </span>
+                    <span className="font-mono text-xs text-slate-400">?</span>
+                  </button>
+                ) : null}
+                <div className="pt-1">
+                  <PWAInstallButton accentColor={accentColor} />
+                </div>
               </div>
 
               <div>
@@ -623,7 +665,7 @@ export function MixedWebsite({
                 Harbor Studio UI Kit <span aria-hidden="true">·</span> By Ismayil Tahmazov
               </p>
               <h1 className="mt-4 font-display text-4xl font-bold tracking-tight text-balance sm:text-6xl">
-                Ship 15 production-ready React patterns in one afternoon
+                Ship {PROJECTS.length} production-ready React patterns in one afternoon
               </h1>
               <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-slate-200 sm:text-lg">
                 Clean React 19 + TypeScript components, live Tailwind v4 theme export, side-by-side Vanilla JS diffs, and a ready-to-launch seller kit.
@@ -650,7 +692,7 @@ export function MixedWebsite({
                   onClick={onOpenHub}
                   className="whitespace-nowrap rounded-lg border border-white/20 px-5 py-3 text-sm font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
                 >
-                  Open 15-project hub
+                  Open {PROJECTS.length}-project hub
                 </button>
               </div>
             </div>
@@ -696,7 +738,7 @@ export function MixedWebsite({
           <div className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
             <div className="mx-auto grid max-w-7xl grid-cols-2 divide-x divide-y divide-slate-200 sm:grid-cols-4 sm:divide-y-0 dark:divide-slate-800">
               {[
-                { value: '15', label: 'Interactive components' },
+                { value: String(PROJECTS.length), label: 'Interactive components' },
                 { value: '100%', label: 'Typed in TypeScript' },
                 { value: '4', label: 'Pricing currencies' },
                 { value: '$49', label: 'One-time Pro license' },
@@ -718,8 +760,8 @@ export function MixedWebsite({
                 {
                   tab: 'demos' as const,
                   kicker: 'Try everything live',
-                  title: 'Interactive Demos',
-                  desc: '12-item filterable Menu, Story Tabs, custom Countdown Timer, Reviews, Party Counter, Grocery Bud, and Copy Generator.',
+                  title: 'Interactive Demos & Live APIs',
+                  desc: '12-item Menu, Story Tabs, Countdown Timer, Reviews, Grocery Bud, plus live Weather & Currency FX API fetching.',
                   action: 'Open Demos',
                 },
                 {
@@ -903,8 +945,26 @@ export function MixedWebsite({
           </div>
 
           <section className="space-y-6">
+            <div className="space-y-1">
+              <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                Live REST API fetching (Currency FX & Weather)
+              </h2>
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                Real-time browser fetch calls with AbortController cancellation, loading states, and retry handling alongside the static dataset demos below.
+              </p>
+            </div>
+            <LiveApiShowcase
+              accentColor={accentColor}
+              radiusScale={radiusScale}
+              activeCurrency={currency}
+              onSyncPricingRates={onSyncLiveRates}
+              pricingUsingLiveRates={Boolean(liveRates)}
+            />
+          </section>
+
+          <section className="space-y-6 border-t border-slate-200 pt-14 dark:border-slate-800">
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              Filterable menu (12 dishes)
+              Filterable menu (12 dishes · static dataset)
             </h2>
             <Menu />
           </section>
@@ -1126,6 +1186,14 @@ export function MixedWebsite({
             currency={currency}
             onChangeCurrency={onChangeCurrency}
             onSelectFree={onOpenHub}
+            liveRates={liveRates}
+            liveRatesUpdatedAt={liveRatesUpdatedAt}
+            onResetLiveRates={onResetLiveRates}
+            autoSyncFx={autoSyncFx}
+            onToggleAutoSyncFx={onToggleAutoSyncFx}
+            onRequestSyncLiveFx={onRequestSyncLiveFx}
+            fxSyncing={fxSyncing}
+            fxSyncError={fxSyncError}
           />
         </main>
       ) : null}
@@ -1145,7 +1213,17 @@ export function MixedWebsite({
               github.com/IsmayilOfficial
             </a>
           </p>
-          <div className="flex items-center gap-4 text-xs">
+          <div className="flex flex-wrap items-center justify-center gap-4 text-xs">
+            <PWAInstallButton accentColor={accentColor} compact />
+            {onOpenShortcuts ? (
+              <button
+                type="button"
+                onClick={onOpenShortcuts}
+                className="font-medium text-slate-300 hover:text-white"
+              >
+                Shortcuts (?)
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={onOpenTheme}

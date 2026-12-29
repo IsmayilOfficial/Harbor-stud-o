@@ -1,11 +1,23 @@
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type LazyExoticComponent,
+} from 'react';
 import {
   Bookmark,
   Check,
   ChevronLeft,
   ChevronRight,
   Globe,
+  Keyboard,
   LayoutGrid,
+  Loader2,
   Menu as MenuIcon,
   Moon,
   Palette,
@@ -19,30 +31,56 @@ import {
   type ProjectCategory,
   type ProjectId,
 } from './data/projects';
-import {
-  CommandPalette,
-  type CurrencyCode,
-  type SiteSectionTab,
-} from './components/CommandPalette';
+import type { CurrencyCode, SiteSectionTab } from './components/CommandPalette';
 import { MixedWebsite } from './components/MixedWebsite';
-import { OverviewGrid } from './components/OverviewGrid';
-import { ProjectOverview } from './components/ProjectOverview';
-import { ThemeCustomizer, type RadiusScale } from './components/ThemeCustomizer';
-import { ColorFlipper } from './projects/ColorFlipper';
-import { Counter } from './projects/Counter';
-import { Reviews } from './projects/Reviews';
-import { NavbarDemo } from './projects/NavbarDemo';
-import { SidebarDemo } from './projects/SidebarDemo';
-import { ModalDemo } from './projects/ModalDemo';
-import { Questions } from './projects/Questions';
-import { Menu } from './projects/Menu';
-import { VideoDemo } from './projects/VideoDemo';
-import { ScrollDemo } from './projects/ScrollDemo';
-import { TabsDemo } from './projects/TabsDemo';
-import { CountdownTimer } from './projects/CountdownTimer';
-import { LoremIpsum } from './projects/LoremIpsum';
-import { GroceryBud } from './projects/GroceryBud';
-import { Slider } from './projects/Slider';
+import { OfflineIndicator } from './components/PWAInstallUI';
+import type { RadiusScale } from './components/ThemeCustomizer';
+import { fetchLiveExchangeRates } from './utils/liveApis';
+
+const CommandPalette = lazy(() =>
+  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+const OverviewGrid = lazy(() =>
+  import('./components/OverviewGrid').then((m) => ({ default: m.OverviewGrid }))
+);
+const ProjectOverview = lazy(() =>
+  import('./components/ProjectOverview').then((m) => ({ default: m.ProjectOverview }))
+);
+const ThemeCustomizer = lazy(() =>
+  import('./components/ThemeCustomizer').then((m) => ({ default: m.ThemeCustomizer }))
+);
+const KeyboardShortcutsModal = lazy(() =>
+  import('./components/KeyboardShortcutsModal').then((m) => ({ default: m.KeyboardShortcutsModal }))
+);
+
+const LAZY_PROJECT_COMPONENTS: Record<ProjectId, LazyExoticComponent<ComponentType>> = {
+  'color-flipper': lazy(() =>
+    import('./projects/ColorFlipper').then((m) => ({ default: m.ColorFlipper }))
+  ),
+  counter: lazy(() => import('./projects/Counter').then((m) => ({ default: m.Counter }))),
+  reviews: lazy(() => import('./projects/Reviews').then((m) => ({ default: m.Reviews }))),
+  navbar: lazy(() => import('./projects/NavbarDemo').then((m) => ({ default: m.NavbarDemo }))),
+  sidebar: lazy(() => import('./projects/SidebarDemo').then((m) => ({ default: m.SidebarDemo }))),
+  modal: lazy(() => import('./projects/ModalDemo').then((m) => ({ default: m.ModalDemo }))),
+  questions: lazy(() => import('./projects/Questions').then((m) => ({ default: m.Questions }))),
+  menu: lazy(() => import('./projects/Menu').then((m) => ({ default: m.Menu }))),
+  video: lazy(() => import('./projects/VideoDemo').then((m) => ({ default: m.VideoDemo }))),
+  scroll: lazy(() => import('./projects/ScrollDemo').then((m) => ({ default: m.ScrollDemo }))),
+  tabs: lazy(() => import('./projects/TabsDemo').then((m) => ({ default: m.TabsDemo }))),
+  'countdown-timer': lazy(() =>
+    import('./projects/CountdownTimer').then((m) => ({ default: m.CountdownTimer }))
+  ),
+  'lorem-ipsum': lazy(() =>
+    import('./projects/LoremIpsum').then((m) => ({ default: m.LoremIpsum }))
+  ),
+  'grocery-bud': lazy(() =>
+    import('./projects/GroceryBud').then((m) => ({ default: m.GroceryBud }))
+  ),
+  slider: lazy(() => import('./projects/Slider').then((m) => ({ default: m.Slider }))),
+  'weather-fx': lazy(() =>
+    import('./projects/WeatherFxDemo').then((m) => ({ default: m.WeatherFxDemo }))
+  ),
+};
 
 type RouteState =
   | { kind: 'site'; tab: SiteSectionTab }
@@ -55,6 +93,7 @@ const THEME_KEY = 'js-projects-theme';
 const ACCENT_STORAGE_KEY = 'harbor-studio-accent-v1';
 const RADIUS_STORAGE_KEY = 'harbor-studio-radius-v1';
 const CURRENCY_STORAGE_KEY = 'harbor-studio-currency-v1';
+const AUTO_FX_STORAGE_KEY = 'harbor-studio-auto-fx-v1';
 
 const SITE_TAB_TO_HASH: Record<SiteSectionTab, string> = {
   home: '#site',
@@ -103,6 +142,14 @@ function loadCurrency(): CurrencyCode {
   }
 }
 
+function loadAutoSyncFx(): boolean {
+  try {
+    return window.localStorage.getItem(AUTO_FX_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 function loadIdSet(storageKey: string): Set<ProjectId> {
   try {
     const raw = window.localStorage.getItem(storageKey);
@@ -116,39 +163,13 @@ function loadIdSet(storageKey: string): Set<ProjectId> {
   }
 }
 
-function renderProjectDemo(id: ProjectId): ReactElement {
-  switch (id) {
-    case 'color-flipper':
-      return <ColorFlipper />;
-    case 'counter':
-      return <Counter />;
-    case 'reviews':
-      return <Reviews />;
-    case 'navbar':
-      return <NavbarDemo />;
-    case 'sidebar':
-      return <SidebarDemo />;
-    case 'modal':
-      return <ModalDemo />;
-    case 'questions':
-      return <Questions />;
-    case 'menu':
-      return <Menu />;
-    case 'video':
-      return <VideoDemo />;
-    case 'scroll':
-      return <ScrollDemo />;
-    case 'tabs':
-      return <TabsDemo />;
-    case 'countdown-timer':
-      return <CountdownTimer />;
-    case 'lorem-ipsum':
-      return <LoremIpsum />;
-    case 'grocery-bud':
-      return <GroceryBud />;
-    case 'slider':
-      return <Slider />;
-  }
+function ModuleSuspenseFallback({ label = 'Loading module...' }: { label?: string }) {
+  return (
+    <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white p-10 text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+      <Loader2 className="h-6 w-6 animate-spin text-blue-600 dark:text-blue-400" aria-hidden="true" />
+      <p className="text-xs font-medium">{label}</p>
+    </div>
+  );
 }
 
 export default function App() {
@@ -161,9 +182,16 @@ export default function App() {
   // Global overlays & persisted theme / currency tokens
   const [commandOpen, setCommandOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [accentColor, setAccentColor] = useState<string>(loadAccentColor);
   const [radiusScale, setRadiusScale] = useState<RadiusScale>(loadRadiusScale);
   const [currency, setCurrency] = useState<CurrencyCode>(loadCurrency);
+  const [autoSyncFx, setAutoSyncFx] = useState<boolean>(loadAutoSyncFx);
+  const [liveRates, setLiveRates] = useState<Record<CurrencyCode, number> | null>(null);
+  const [liveRatesUpdatedAt, setLiveRatesUpdatedAt] = useState<string | null>(null);
+  const [fxSyncing, setFxSyncing] = useState(false);
+  const [fxSyncError, setFxSyncError] = useState<string | null>(null);
+  const fxAbortRef = useRef<AbortController | null>(null);
 
   const [completedIds, setCompletedIds] = useState<Set<ProjectId>>(() => loadIdSet(COMPLETED_KEY));
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<ProjectId>>(() => loadIdSet(BOOKMARKED_KEY));
@@ -184,20 +212,46 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        setCommandOpen((prev) => !prev);
-      } else if (event.key === 'Escape') {
-        setCommandOpen(false);
-        setThemeOpen(false);
-        setDrawerOpen(false);
+  const syncLiveFx = useCallback(async () => {
+    fxAbortRef.current?.abort();
+    const controller = new AbortController();
+    fxAbortRef.current = controller;
+    setFxSyncing(true);
+    setFxSyncError(null);
+    try {
+      const result = await fetchLiveExchangeRates('USD', controller.signal);
+      setLiveRates({
+        USD: 1,
+        EUR: result.rates.EUR ?? 0.92,
+        GBP: result.rates.GBP ?? 0.79,
+        AZN: result.rates.AZN ?? 1.7,
+      });
+      setLiveRatesUpdatedAt(result.updatedAtLabel);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      setFxSyncError(
+        error instanceof Error ? error.message : 'Unable to reach live FX rates API.'
+      );
+    } finally {
+      if (fxAbortRef.current === controller) {
+        setFxSyncing(false);
       }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    }
   }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(AUTO_FX_STORAGE_KEY, autoSyncFx ? 'true' : 'false');
+    } catch {
+      // Ignore storage restrictions.
+    }
+    if (autoSyncFx) {
+      void syncLiveFx();
+    }
+    return () => {
+      fxAbortRef.current?.abort();
+    };
+  }, [autoSyncFx, syncLiveFx]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
@@ -258,7 +312,7 @@ export default function App() {
     }
   }, [bookmarkedIds]);
 
-  const navigateTo = (nextRoute: RouteState) => {
+  const navigateTo = useCallback((nextRoute: RouteState) => {
     setRoute(nextRoute);
     setViewMode('preview');
     setDrawerOpen(false);
@@ -272,15 +326,21 @@ export default function App() {
       window.history.pushState(null, '', hashValue);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
 
-  const navigateToSiteTab = (tab: SiteSectionTab) => {
-    navigateTo({ kind: 'site', tab });
-  };
+  const navigateToSiteTab = useCallback(
+    (tab: SiteSectionTab) => {
+      navigateTo({ kind: 'site', tab });
+    },
+    [navigateTo]
+  );
 
-  const navigateToProject = (id: ProjectId) => {
-    navigateTo({ kind: 'project', id });
-  };
+  const navigateToProject = useCallback(
+    (id: ProjectId) => {
+      navigateTo({ kind: 'project', id });
+    },
+    [navigateTo]
+  );
 
   const toggleComplete = (id: ProjectId) => {
     setCompletedIds((prev) => {
@@ -323,20 +383,70 @@ export default function App() {
   const activeProject = activeIndex >= 0 ? PROJECTS[activeIndex] : null;
   const progressPercent = Math.round((completedIds.size / PROJECTS.length) * 100);
 
-  const handlePrevProject = () => {
+  const handlePrevProject = useCallback(() => {
     if (activeIndex < 0) return;
     const prevIdx = (activeIndex - 1 + PROJECTS.length) % PROJECTS.length;
     navigateToProject(PROJECTS[prevIdx].id);
-  };
+  }, [activeIndex, navigateToProject]);
 
-  const handleNextProject = () => {
+  const handleNextProject = useCallback(() => {
     if (activeIndex < 0) {
       navigateToProject(PROJECTS[0].id);
       return;
     }
     const nextIdx = (activeIndex + 1) % PROJECTS.length;
     navigateToProject(PROJECTS[nextIdx].id);
-  };
+  }, [activeIndex, navigateToProject]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandOpen((prev) => !prev);
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        setCommandOpen(false);
+        setThemeOpen(false);
+        setDrawerOpen(false);
+        setShortcutsOpen(false);
+        return;
+      }
+
+      const target = event.target as HTMLElement | null;
+      const isEditingText =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      if (
+        !isEditingText &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        event.key === '?'
+      ) {
+        event.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+        return;
+      }
+
+      if (!isEditingText && event.altKey && activeProject) {
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          handlePrevProject();
+        } else if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          handleNextProject();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeProject, handleNextProject, handlePrevProject]);
 
   const sidebarContent = (
     <div className="flex h-full flex-col">
@@ -386,7 +496,7 @@ export default function App() {
             <span>Overview grid</span>
           </span>
           <span className="font-mono text-xs text-slate-400 tabular-nums dark:text-slate-500">
-            15
+            {PROJECTS.length}
           </span>
         </button>
 
@@ -440,7 +550,10 @@ export default function App() {
         </div>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-3" aria-label="All 15 projects">
+      <nav
+        className="flex-1 overflow-y-auto px-3 py-3"
+        aria-label={`All ${PROJECTS.length} projects`}
+      >
         {filteredProjects.length === 0 ? (
           <div className="px-3 py-8 text-center">
             <p className="text-xs text-slate-500 dark:text-slate-400">No matching projects.</p>
@@ -509,35 +622,62 @@ export default function App() {
         )}
       </nav>
 
-      <div className="border-t border-slate-200 px-5 py-3.5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-        React · TypeScript · Tailwind CSS
+      <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3.5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+        <span>React · TypeScript · Tailwind</span>
+        <button
+          type="button"
+          onClick={() => setShortcutsOpen(true)}
+          aria-label="Open keyboard shortcuts"
+          className="inline-flex items-center gap-1 rounded border border-slate-200 px-1.5 py-0.5 font-mono text-[11px] text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+        >
+          <Keyboard className="h-3 w-3" aria-hidden="true" />
+          <span>?</span>
+        </button>
       </div>
     </div>
   );
 
   const globalOverlays = (
     <>
-      <CommandPalette
-        open={commandOpen}
-        onClose={() => setCommandOpen(false)}
-        darkMode={darkMode}
-        onToggleDarkMode={() => setDarkMode((prev) => !prev)}
-        onOpenThemeCustomizer={() => setThemeOpen(true)}
-        onSelectSiteTab={navigateToSiteTab}
-        onOpenHub={() => navigateTo({ kind: 'overview' })}
-        onOpenProject={navigateToProject}
-        onSelectCurrency={setCurrency}
-      />
-      <ThemeCustomizer
-        open={themeOpen}
-        onClose={() => setThemeOpen(false)}
-        accentColor={accentColor}
-        onChangeAccent={setAccentColor}
-        radiusScale={radiusScale}
-        onChangeRadius={setRadiusScale}
-        darkMode={darkMode}
-        onToggleDarkMode={() => setDarkMode((prev) => !prev)}
-      />
+      <Suspense fallback={null}>
+        {commandOpen ? (
+          <CommandPalette
+            open={commandOpen}
+            onClose={() => setCommandOpen(false)}
+            darkMode={darkMode}
+            onToggleDarkMode={() => setDarkMode((prev) => !prev)}
+            onOpenThemeCustomizer={() => setThemeOpen(true)}
+            onSelectSiteTab={navigateToSiteTab}
+            onOpenHub={() => navigateTo({ kind: 'overview' })}
+            onOpenProject={navigateToProject}
+            onSelectCurrency={setCurrency}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
+            onSyncLiveFx={() => {
+              void syncLiveFx();
+            }}
+          />
+        ) : null}
+        {themeOpen ? (
+          <ThemeCustomizer
+            open={themeOpen}
+            onClose={() => setThemeOpen(false)}
+            accentColor={accentColor}
+            onChangeAccent={setAccentColor}
+            radiusScale={radiusScale}
+            onChangeRadius={setRadiusScale}
+            darkMode={darkMode}
+            onToggleDarkMode={() => setDarkMode((prev) => !prev)}
+          />
+        ) : null}
+        {shortcutsOpen ? (
+          <KeyboardShortcutsModal
+            open={shortcutsOpen}
+            onClose={() => setShortcutsOpen(false)}
+            accentColor={accentColor}
+          />
+        ) : null}
+      </Suspense>
+      <OfflineIndicator />
     </>
   );
 
@@ -551,10 +691,29 @@ export default function App() {
           radiusScale={radiusScale}
           currency={currency}
           onChangeCurrency={setCurrency}
+          liveRates={liveRates}
+          liveRatesUpdatedAt={liveRatesUpdatedAt}
+          onSyncLiveRates={(rates, updatedAtLabel) => {
+            setLiveRates(rates);
+            setLiveRatesUpdatedAt(updatedAtLabel);
+            setFxSyncError(null);
+          }}
+          onResetLiveRates={() => {
+            setAutoSyncFx(false);
+            setLiveRates(null);
+            setLiveRatesUpdatedAt(null);
+            setFxSyncError(null);
+          }}
+          autoSyncFx={autoSyncFx}
+          onToggleAutoSyncFx={() => setAutoSyncFx((prev) => !prev)}
+          onRequestSyncLiveFx={syncLiveFx}
+          fxSyncing={fxSyncing}
+          fxSyncError={fxSyncError}
           darkMode={darkMode}
           onToggleDarkMode={() => setDarkMode((prev) => !prev)}
           onOpenCommand={() => setCommandOpen(true)}
           onOpenTheme={() => setThemeOpen(true)}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
           onOpenHub={() => navigateTo({ kind: 'overview' })}
           onOpenProject={navigateToProject}
         />
@@ -562,6 +721,8 @@ export default function App() {
       </>
     );
   }
+
+  const ActiveProjectDemo = activeProject ? LAZY_PROJECT_COMPONENTS[activeProject.id] : null;
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -730,7 +891,8 @@ export default function App() {
                   <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                     {activeProject.category} <span aria-hidden="true">·</span> {activeProject.difficulty}{' '}
                     <span aria-hidden="true">·</span> Project{' '}
-                    <span className="font-mono tabular-nums">{activeProject.number}</span> of 15
+                    <span className="font-mono tabular-nums">{activeProject.number}</span> of{' '}
+                    {PROJECTS.length}
                   </p>
                   <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-100">
                     {activeProject.title}
@@ -775,24 +937,36 @@ export default function App() {
               </div>
 
               <section aria-label={`${activeProject.title} ${viewMode}`}>
-                {viewMode === 'preview' ? (
-                  <div className="hub-themed-preview">{renderProjectDemo(activeProject.id)}</div>
-                ) : (
-                  <ProjectOverview project={activeProject} />
-                )}
+                <Suspense
+                  fallback={
+                    <ModuleSuspenseFallback
+                      label={`Loading ${activeProject.title}...`}
+                    />
+                  }
+                >
+                  {viewMode === 'preview' && ActiveProjectDemo ? (
+                    <div className="hub-themed-preview">
+                      <ActiveProjectDemo />
+                    </div>
+                  ) : (
+                    <ProjectOverview project={activeProject} />
+                  )}
+                </Suspense>
               </section>
             </>
           ) : (
-            <OverviewGrid
-              accentColor={accentColor}
-              radiusScale={radiusScale}
-              completedIds={completedIds}
-              bookmarkedIds={bookmarkedIds}
-              onOpenProject={navigateToProject}
-              onToggleComplete={toggleComplete}
-              onToggleBookmark={toggleBookmark}
-              onResetProgress={resetProgress}
-            />
+            <Suspense fallback={<ModuleSuspenseFallback label="Loading project hub..." />}>
+              <OverviewGrid
+                accentColor={accentColor}
+                radiusScale={radiusScale}
+                completedIds={completedIds}
+                bookmarkedIds={bookmarkedIds}
+                onOpenProject={navigateToProject}
+                onToggleComplete={toggleComplete}
+                onToggleBookmark={toggleBookmark}
+                onResetProgress={resetProgress}
+              />
+            </Suspense>
           )}
         </main>
       </div>

@@ -85,4 +85,47 @@ describe('PricingSection', () => {
     await user.click(screen.getByRole('button', { name: 'Verify key' }));
     expect(screen.getByText(/No saved local license matches/i)).toBeInTheDocument();
   });
+
+  it('triggers live FX sync, auto-sync toggle, and opens the printable invoice modal', async () => {
+    const user = userEvent.setup();
+    const onRequestSyncLiveFx = vi.fn();
+    const onToggleAutoSyncFx = vi.fn();
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+
+    render(
+      <PricingSection
+        accentColor="#2563EB"
+        currency="USD"
+        onChangeCurrency={vi.fn()}
+        onSelectFree={vi.fn()}
+        onRequestSyncLiveFx={onRequestSyncLiveFx}
+        onToggleAutoSyncFx={onToggleAutoSyncFx}
+        autoSyncFx={false}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: /Sync live FX/i }));
+    expect(onRequestSyncLiveFx).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('checkbox', { name: /Auto-sync live FX/i }));
+    expect(onToggleAutoSyncFx).toHaveBeenCalledTimes(1);
+
+    // Complete an order and open its printable invoice
+    await user.click(screen.getByRole('button', { name: /Buy Pro/i }));
+    const checkoutDialog = screen.getByRole('dialog');
+    await user.type(within(checkoutDialog).getByLabelText('Full name'), 'Samira Aliyeva');
+    await user.type(within(checkoutDialog).getByLabelText('Delivery email'), 'samira@harbor.dev');
+    await user.click(within(checkoutDialog).getByRole('button', { name: /Complete demo order/i }));
+
+    await user.click(within(checkoutDialog).getByRole('button', { name: /Printable invoice/i }));
+
+    const invoiceDialog = screen.getByRole('dialog', { name: /^HS-/i });
+    expect(within(invoiceDialog).getByText('Samira Aliyeva')).toBeInTheDocument();
+    expect(within(invoiceDialog).getByRole('button', { name: /Download HTML/i })).toBeInTheDocument();
+
+    await user.click(within(invoiceDialog).getByRole('button', { name: /Print \/ Save PDF/i }));
+    expect(printSpy).toHaveBeenCalledTimes(1);
+
+    printSpy.mockRestore();
+  });
 });

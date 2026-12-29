@@ -7,6 +7,8 @@ import {
   ExternalLink,
   KeyRound,
   Link2,
+  Printer,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Tag,
@@ -70,9 +72,9 @@ export const PRICING_PLANS: readonly PlanTier[] = [
     audience: 'For solo learners',
     priceUsd: 0,
     billing: 'Free forever',
-    summary: 'Explore all 15 interactive React conversions and compare them side-by-side against vanilla JavaScript.',
+    summary: 'Explore all 16 interactive React conversions and compare them side-by-side against vanilla JavaScript.',
     features: [
-      '15 React + TypeScript components',
+      '16 React + TypeScript components',
       'Side-by-side Vanilla JS code diffs',
       'Light & dark mode support',
       'Local progress & bookmark tracker',
@@ -116,7 +118,7 @@ export const PRICING_PLANS: readonly PlanTier[] = [
 ];
 
 const COMPARISON_ROWS = [
-  { feature: 'Interactive components', starter: '15', pro: '15 + Combined site', agency: '15 + Combined site' },
+  { feature: 'Interactive components', starter: '16', pro: '16 + Combined site', agency: '16 + Combined site' },
   { feature: 'TypeScript & Tailwind v4', starter: 'Included', pro: 'Included', agency: 'Included' },
   { feature: 'Vanilla JS vs. React diffs', starter: 'Included', pro: 'Included', agency: 'Included' },
   { feature: 'Commercial client projects', starter: 'Personal only', pro: 'Unlimited', agency: 'Unlimited + SaaS' },
@@ -124,14 +126,102 @@ const COMPARISON_ROWS = [
   { feature: 'Updates', starter: 'Current version', pro: 'Lifetime', agency: 'Lifetime' },
 ] as const;
 
-function convertPrice(usd: number, currency: CurrencyCode): number {
-  const { rate } = CURRENCY_CONFIG[currency];
+function convertPrice(
+  usd: number,
+  currency: CurrencyCode,
+  liveRates?: Record<CurrencyCode, number> | null
+): number {
+  const rate = liveRates?.[currency] ?? CURRENCY_CONFIG[currency].rate;
   return Math.round(usd * rate);
 }
 
 function formatMoney(amount: number, currency: CurrencyCode, decimals = false): string {
   const { symbol } = CURRENCY_CONFIG[currency];
   return `${symbol}${decimals ? amount.toFixed(2) : Math.round(amount).toString()}`;
+}
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function buildPrintableInvoiceHtml(order: SavedOrder): string {
+  const amountText = `${formatMoney(order.amountPaid, order.currency, true)} ${order.currency}`;
+  const issuedDate = order.issuedAt.slice(0, 10);
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Invoice ${escapeHtml(order.orderId)} — Harbor Studio</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #0f172a; margin: 40px; line-height: 1.5; }
+    .sheet { max-width: 720px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; padding: 36px; }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid #e2e8f0; padding-bottom: 24px; }
+    .brand { font-size: 20px; font-weight: 700; }
+    .muted { color: #64748b; font-size: 13px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, monospace; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 24px 0; }
+    table { width: 100%; border-collapse: collapse; margin: 24px 0; font-size: 14px; }
+    th { text-align: left; font-size: 12px; color: #64748b; border-bottom: 1px solid #e2e8f0; padding: 10px 0; }
+    td { padding: 14px 0; border-bottom: 1px solid #f1f5f9; }
+    .right { text-align: right; }
+    .total { font-size: 18px; font-weight: 700; }
+    .keybox { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin-top: 20px; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="top">
+      <div>
+        <div class="brand">Harbor Studio</div>
+        <div class="muted">Created by Ismayil Tahmazov · github.com/IsmayilOfficial</div>
+      </div>
+      <div class="right">
+        <div class="mono" style="font-weight:700;">INVOICE ${escapeHtml(order.orderId)}</div>
+        <div class="muted">Issued ${escapeHtml(issuedDate)} · Status: ${escapeHtml(order.status.toUpperCase())}</div>
+      </div>
+    </div>
+    <div class="grid">
+      <div>
+        <div class="muted">Bill to</div>
+        <div style="font-weight:600;">${escapeHtml(order.buyerName || 'Customer')}</div>
+        <div class="muted">${escapeHtml(order.buyerEmail || '—')}</div>
+      </div>
+      <div class="right">
+        <div class="muted">Product</div>
+        <div style="font-weight:600;">Harbor Studio 16-Component UI Kit</div>
+        <div class="muted">React 19 · TypeScript · Tailwind CSS v4</div>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Description</th>
+          <th>Seats</th>
+          <th>Promo</th>
+          <th class="right">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>${escapeHtml(order.planName)}</td>
+          <td class="mono">${order.seats}</td>
+          <td class="mono">${order.promoUsed ? 'HARBOR20 (-20%)' : '—'}</td>
+          <td class="right mono total">${escapeHtml(amountText)}</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="keybox">
+      <div class="muted">Verifiable License Key</div>
+      <div class="mono" style="font-weight:700; margin-top:4px;">${escapeHtml(order.licenseKey)}</div>
+    </div>
+  </div>
+</body>
+</html>`;
 }
 
 function sanitizeHttpsUrl(raw: string): string | null {
@@ -218,6 +308,14 @@ interface PricingSectionProps {
   currency: CurrencyCode;
   onChangeCurrency: (currency: CurrencyCode) => void;
   onSelectFree: () => void;
+  liveRates?: Record<CurrencyCode, number> | null;
+  liveRatesUpdatedAt?: string | null;
+  onResetLiveRates?: () => void;
+  autoSyncFx?: boolean;
+  onToggleAutoSyncFx?: () => void;
+  onRequestSyncLiveFx?: () => Promise<void> | void;
+  fxSyncing?: boolean;
+  fxSyncError?: string | null;
 }
 
 export function PricingSection({
@@ -225,6 +323,14 @@ export function PricingSection({
   currency,
   onChangeCurrency,
   onSelectFree,
+  liveRates = null,
+  liveRatesUpdatedAt = null,
+  onResetLiveRates,
+  autoSyncFx = false,
+  onToggleAutoSyncFx,
+  onRequestSyncLiveFx,
+  fxSyncing = false,
+  fxSyncError = null,
 }: PricingSectionProps) {
   const [selectedPlan, setSelectedPlan] = useState<PlanTier | null>(null);
   const [buyerName, setBuyerName] = useState('');
@@ -233,6 +339,7 @@ export function PricingSection({
   const [promoApplied, setPromoApplied] = useState(false);
   const [promoError, setPromoError] = useState<string | null>(null);
   const [orderComplete, setOrderComplete] = useState<SavedOrder | null>(null);
+  const [invoiceOrder, setInvoiceOrder] = useState<SavedOrder | null>(null);
   const [savedOrders, setSavedOrders] = useState<SavedOrder[]>(loadSavedOrders);
   const [capturedLeads, setCapturedLeads] = useState<CapturedLead[]>(loadCapturedLeads);
 
@@ -332,7 +439,7 @@ export function PricingSection({
     }
   };
 
-  const subtotal = selectedPlan ? convertPrice(selectedPlan.priceUsd, currency) : 0;
+  const subtotal = selectedPlan ? convertPrice(selectedPlan.priceUsd, currency, liveRates) : 0;
   const discount = promoApplied ? Math.round(subtotal * 0.2 * 100) / 100 : 0;
   const total = Math.max(0, subtotal - discount);
 
@@ -383,7 +490,7 @@ export function PricingSection({
   const downloadReceipt = (order: SavedOrder) => {
     const payload = {
       ...order,
-      product: 'Harbor Studio — 15 React & TypeScript Projects',
+      product: 'Harbor Studio — 16 React & TypeScript Projects',
       creator: 'Ismayil Tahmazov',
       github: 'https://github.com/IsmayilOfficial',
       note: 'Demo license stored locally in browser storage; connect Stripe or Lemon Squeezy for live billing.',
@@ -393,6 +500,17 @@ export function PricingSection({
     const anchor = document.createElement('a');
     anchor.href = url;
     anchor.download = `${order.orderId.toLowerCase()}-license.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const downloadInvoiceHtml = (order: SavedOrder) => {
+    const html = buildPrintableInvoiceHtml(order);
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${order.orderId.toLowerCase()}-invoice.html`;
     anchor.click();
     URL.revokeObjectURL(url);
   };
@@ -474,7 +592,7 @@ export function PricingSection({
   const analyticsSummary = useMemo(() => {
     const activeCount = savedOrders.filter((o) => o.status === 'active').length;
     const totalUsdEquivalent = savedOrders.reduce((sum, order) => {
-      const rate = CURRENCY_CONFIG[order.currency]?.rate || 1;
+      const rate = liveRates?.[order.currency] ?? CURRENCY_CONFIG[order.currency]?.rate ?? 1;
       return sum + order.amountPaid / rate;
     }, 0);
     return {
@@ -483,7 +601,7 @@ export function PricingSection({
       totalUsdEquivalent,
       leadCount: capturedLeads.length,
     };
-  }, [capturedLeads.length, savedOrders]);
+  }, [capturedLeads.length, liveRates, savedOrders]);
 
   return (
     <section
@@ -500,39 +618,93 @@ export function PricingSection({
               Own the complete kit and launch faster
             </h2>
             <p className="text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-400">
-              Use code <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">HARBOR20</span> at checkout for 20% off any paid license.
+              Use code <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">HARBOR20</span> at checkout for 20% off — save 40+ engineering hours vs. building 16 modules from scratch.
             </p>
           </div>
 
-          {/* Multi-currency switcher */}
-          <div
-            className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900"
-            role="tablist"
-            aria-label="Select currency"
-          >
-            {(['USD', 'EUR', 'GBP', 'AZN'] as const).map((code) => (
-              <button
-                key={code}
-                type="button"
-                role="tab"
-                aria-selected={currency === code}
-                onClick={() => onChangeCurrency(code)}
-                className={`whitespace-nowrap rounded-md px-3 py-1.5 font-mono text-xs font-medium transition-colors ${
-                  currency === code
-                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
-                }`}
+          {/* Multi-currency switcher & Live FX Sync */}
+          <div className="flex flex-col items-center gap-2.5 md:items-end">
+            <div className="flex flex-wrap items-center justify-center gap-2 md:justify-end">
+              <div
+                className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900"
+                role="tablist"
+                aria-label="Select currency"
               >
-                {CURRENCY_CONFIG[code].symbol} {code}
-              </button>
-            ))}
+                {(['USD', 'EUR', 'GBP', 'AZN'] as const).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    role="tab"
+                    aria-selected={currency === code}
+                    onClick={() => onChangeCurrency(code)}
+                    className={`whitespace-nowrap rounded-md px-3 py-1.5 font-mono text-xs font-medium transition-colors ${
+                      currency === code
+                        ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    {CURRENCY_CONFIG[code].symbol} {code}
+                  </button>
+                ))}
+              </div>
+
+              {onRequestSyncLiveFx ? (
+                <button
+                  type="button"
+                  disabled={fxSyncing}
+                  onClick={() => onRequestSyncLiveFx()}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${fxSyncing ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>{fxSyncing ? 'Syncing...' : 'Sync live FX'}</span>
+                </button>
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-3 text-xs md:justify-end">
+              {onToggleAutoSyncFx ? (
+                <label className="inline-flex cursor-pointer items-center gap-2 text-slate-600 dark:text-slate-400">
+                  <input
+                    type="checkbox"
+                    checked={autoSyncFx}
+                    onChange={onToggleAutoSyncFx}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span>Auto-sync live FX</span>
+                </label>
+              ) : null}
+
+              {liveRates ? (
+                <span className="inline-flex items-center gap-2 font-mono text-[11px] text-emerald-700 dark:text-emerald-400">
+                  <span>Live FX active{liveRatesUpdatedAt ? ` · ${liveRatesUpdatedAt}` : ''}</span>
+                  {onResetLiveRates ? (
+                    <button
+                      type="button"
+                      onClick={onResetLiveRates}
+                      className="underline hover:opacity-80"
+                    >
+                      Reset
+                    </button>
+                  ) : null}
+                </span>
+              ) : null}
+            </div>
+
+            {fxSyncError ? (
+              <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
+                {fxSyncError}
+              </p>
+            ) : null}
           </div>
         </div>
 
         {/* 3 License Cards */}
         <div className="mt-10 grid items-stretch gap-6 lg:grid-cols-3">
           {PRICING_PLANS.map((plan) => {
-            const converted = convertPrice(plan.priceUsd, currency);
+            const converted = convertPrice(plan.priceUsd, currency, liveRates);
             const livePaymentUrl = getLiveUrlForPlan(plan.id);
             return (
               <article
@@ -860,10 +1032,17 @@ export function PricingSection({
                       </button>
                       <button
                         type="button"
+                        onClick={() => setInvoiceOrder(verifiedOrder)}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                      >
+                        Printable invoice
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => downloadReceipt(verifiedOrder)}
                         className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                       >
-                        Certificate
+                        JSON
                       </button>
                     </div>
                   </div>
@@ -993,11 +1172,18 @@ export function PricingSection({
                           </button>
                           <button
                             type="button"
+                            onClick={() => setInvoiceOrder(order)}
+                            className="font-medium text-slate-600 hover:underline dark:text-slate-300"
+                          >
+                            Invoice
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => downloadReceipt(order)}
                             className="font-medium hover:underline"
                             style={{ color: accentColor }}
                           >
-                            Receipt
+                            JSON
                           </button>
                         </td>
                       </tr>
@@ -1148,20 +1334,32 @@ export function PricingSection({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap justify-center gap-3">
+                <div className="flex flex-wrap justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = orderComplete;
+                      closeCheckout();
+                      setInvoiceOrder(target);
+                    }}
+                    className="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white"
+                    style={{ backgroundColor: accentColor }}
+                  >
+                    <Printer className="h-4 w-4" aria-hidden="true" />
+                    <span>Printable invoice</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => downloadReceipt(orderComplete)}
-                    className="inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold text-white"
-                    style={{ backgroundColor: accentColor }}
+                    className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
-                    <Download className="h-4 w-4" />
-                    <span>Download license JSON</span>
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    <span>License JSON</span>
                   </button>
                   <button
                     type="button"
                     onClick={closeCheckout}
-                    className="rounded-lg border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                    className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
                     Close
                   </button>
@@ -1287,6 +1485,123 @@ export function PricingSection({
                 </button>
               </form>
             )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Printable HTML / PDF Invoice Modal */}
+      {invoiceOrder ? (
+        <div
+          className="fixed inset-0 z-[65] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs print:static print:bg-white print:p-0"
+          onClick={() => setInvoiceOrder(null)}
+          role="presentation"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="invoice-modal-title"
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-7 shadow-2xl dark:border-slate-700 dark:bg-slate-900 print:border-none print:shadow-none"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-5 dark:border-slate-800">
+              <div>
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Harbor Studio · Official License Invoice
+                </p>
+                <h3
+                  id="invoice-modal-title"
+                  className="mt-1 font-mono text-xl font-bold text-slate-900 dark:text-slate-100"
+                >
+                  {invoiceOrder.orderId}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInvoiceOrder(null)}
+                aria-label="Close invoice"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 print:hidden"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-5 grid gap-4 text-sm sm:grid-cols-2">
+              <div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Billed to</p>
+                <p className="font-semibold text-slate-900 dark:text-slate-100">
+                  {invoiceOrder.buyerName || 'Customer'}
+                </p>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  {invoiceOrder.buyerEmail || '—'}
+                </p>
+              </div>
+              <div className="sm:text-right">
+                <p className="text-xs text-slate-500 dark:text-slate-400">Issued by</p>
+                <p className="font-semibold text-slate-900 dark:text-slate-100">
+                  Ismayil Tahmazov
+                </p>
+                <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                  {invoiceOrder.issuedAt.slice(0, 10)} · {invoiceOrder.status.toUpperCase()}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
+                  <tr>
+                    <th className="px-4 py-2.5">License Tier</th>
+                    <th className="px-4 py-2.5">Seats</th>
+                    <th className="px-4 py-2.5">Promo</th>
+                    <th className="px-4 py-2.5 text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="text-slate-900 dark:text-slate-100">
+                    <td className="px-4 py-3 font-medium">
+                      {invoiceOrder.planName} (16 Components)
+                    </td>
+                    <td className="px-4 py-3 font-mono tabular-nums">{invoiceOrder.seats}</td>
+                    <td className="px-4 py-3 font-mono">
+                      {invoiceOrder.promoUsed ? 'HARBOR20' : 'None'}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums">
+                      {formatMoney(invoiceOrder.amountPaid, invoiceOrder.currency, true)}{' '}
+                      {invoiceOrder.currency}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/60">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Verifiable license key
+              </p>
+              <p className="mt-0.5 font-mono text-sm font-semibold text-slate-900 dark:text-slate-100">
+                {invoiceOrder.licenseKey}
+              </p>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center justify-end gap-2.5 print:hidden">
+              <button
+                type="button"
+                onClick={() => downloadInvoiceHtml(invoiceOrder)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Download HTML</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white"
+                style={{ backgroundColor: accentColor }}
+              >
+                <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Print / Save PDF</span>
+              </button>
+            </div>
           </div>
         </div>
       ) : null}

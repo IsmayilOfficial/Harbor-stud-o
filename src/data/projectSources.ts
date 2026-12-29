@@ -14,6 +14,7 @@ import countdownRaw from '../projects/CountdownTimer.tsx?raw';
 import loremRaw from '../projects/LoremIpsum.tsx?raw';
 import groceryRaw from '../projects/GroceryBud.tsx?raw';
 import sliderRaw from '../projects/Slider.tsx?raw';
+import weatherFxRaw from '../projects/WeatherFxDemo.tsx?raw';
 
 export interface ProjectSourceEntry {
   filename: string;
@@ -36,4 +37,5 @@ export const PROJECT_SOURCES: Record<ProjectId, ProjectSourceEntry> = {
   'lorem-ipsum': { filename: 'LoremIpsum.tsx', code: loremRaw },
   'grocery-bud': { filename: 'GroceryBud.tsx', code: groceryRaw },
   slider: { filename: 'Slider.tsx', code: sliderRaw },
+  'weather-fx': { filename: 'WeatherFxDemo.tsx', code: weatherFxRaw },
 };

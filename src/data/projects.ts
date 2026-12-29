@@ -13,7 +13,8 @@ export type ProjectId =
   | 'countdown-timer'
   | 'lorem-ipsum'
   | 'grocery-bud'
-  | 'slider';
+  | 'slider'
+  | 'weather-fx';
 
 export type ProjectCategory = 'State & Events' | 'UI Patterns' | 'Data & Forms' | 'Media & Motion';
 
@@ -588,6 +589,49 @@ function carousel() {
 >
   {SLIDES.map((slide) => <Slide key={slide.id} {...slide} />)}
 </div>`,
+  },
+  {
+    id: 'weather-fx',
+    number: '16',
+    title: 'Weather & FX API',
+    shortTitle: 'Weather & FX',
+    category: 'Data & Forms',
+    difficulty: 'Applied',
+    folder: '16-weather-fx',
+    summary: 'Live REST API client fetching Open-Meteo city forecasts and Open Exchange Rates FX conversions with AbortController cleanup and retry.',
+    hooksUsed: ['useState', 'useEffect', 'useCallback'],
+    originalConcepts: ['fetch() & async/await', 'AbortController cancellation', 'Loading & error states', 'JSON normalization'],
+    reactHighlights: [
+      'AbortController inside useEffect cleanup prevents stale responses when switching cities or currencies rapidly.',
+      'Dual-mode segmented interface combines live FX conversions (USD, EUR, GBP, AZN) with 3-day Open-Meteo forecasts.',
+      'Explicit loading, empty, and retryable error states give reliable feedback on flaky networks.',
+    ],
+    keyShift: 'Manual request-sequence tracking in imperative fetch callbacks becomes declarative effect cleanup with AbortController.',
+    vanillaSnippet: `let controller = null;
+
+async function loadWeather(lat, lon) {
+  if (controller) controller.abort();
+  controller = new AbortController();
+  statusEl.textContent = 'Loading...';
+  const res = await fetch(\`https://api.open-meteo.com/v1/forecast?latitude=\${lat}&longitude=\${lon}&current=temperature_2m\`, {
+    signal: controller.signal,
+  });
+  const data = await res.json();
+  tempEl.textContent = \`\${Math.round(data.current.temperature_2m)}°C\`;
+}`,
+    reactSnippet: `useEffect(() => {
+  const controller = new AbortController();
+  setLoading(true);
+  fetchLiveWeather(city, controller.signal)
+    .then(setWeather)
+    .catch((err) => {
+      if (err.name !== 'AbortError') setError(err.message);
+    })
+    .finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+  return () => controller.abort();
+}, [city]);`,
   },
 ];
 
